@@ -1,0 +1,98 @@
+import { expect, test } from '@playwright/test'
+import { createClient } from '@supabase/supabase-js'
+import { randomUUID } from 'node:crypto'
+
+const backend = process.env.VITE_SUPABASE_URL
+
+test('preview login, onboarding, navigation and preferences', async ({ page }) => {
+  test.skip(Boolean(backend), 'Sample preview only')
+  await page.goto('/customers')
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible()
+  await page.getByLabel('Username').fill('Gokul')
+  await page.getByLabel('Password').fill('wrong')
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(page.getByRole('status')).toContainText('Check your username')
+  await page.getByLabel('Password').fill('admin')
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(page.getByLabel('Cable network name')).toHaveValue('Cable TV admin')
+  await page.getByRole('button', { name: 'Save business profile' }).click()
+  await page.getByRole('link', { name: 'Home', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Welcome, Gokul!' })).toBeVisible()
+  await page.getByRole('link', { name: 'Collect payment' }).click()
+  await page.getByRole('searchbox').fill('முருகன்')
+  await expect(page.getByRole('listitem')).toHaveCount(1)
+  await page.getByRole('link', { name: 'Settings', exact: true }).first().click()
+  await page.getByLabel('Appearance').selectOption('dark')
+  await page.getByRole('combobox', { name: 'Language', exact: true }).selectOption('ta')
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ta')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(await page.evaluate(() => window.innerWidth))
+})
+
+test('Supabase owner, recovery, passkey and row isolation', async ({ page, context }, info) => {
+  const serviceKey = process.env.TEST_SUPABASE_SERVICE_KEY
+  const publicKey = process.env.VITE_SUPABASE_PUBLISHABLE_KEY
+  const email = process.env.VITE_OWNER_EMAIL
+  test.skip(!backend || !serviceKey || !publicKey || !email || info.project.name !== 'desktop', 'Local Supabase desktop integration only')
+  test.setTimeout(90_000)
+  expect(new URL(backend!).hostname).toMatch(/^(localhost|127\.0\.0\.1)$/)
+
+  const admin = createClient(backend!, serviceKey!, { auth: { persistSession: false } })
+  const password = randomUUID()
+  const secondEmail = `second-${randomUUID()}@example.com`
+  const userIds: string[] = []
+  try {
+    for (const address of [email!, secondEmail]) {
+      const { data, error } = await admin.auth.admin.createUser({ email: address, password, email_confirm: true })
+      if (error) throw error
+      userIds.push(data.user.id)
+    }
+    const cdp = await context.newCDPSession(page)
+    await cdp.send('WebAuthn.enable')
+    await cdp.send('WebAuthn.addVirtualAuthenticator', { options: {
+      protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true,
+      isUserVerified: true, automaticPresenceSimulation: true,
+    } })
+    await page.goto('/')
+    await page.getByLabel('Username').fill('Gokul')
+    await page.getByLabel('Password').fill(password)
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await page.getByRole('button', { name: 'Save business profile' }).click()
+    await expect(page.getByRole('heading', { name: 'Welcome, Gokul!' })).toBeVisible()
+    await page.goto('/settings')
+    await page.getByRole('button', { name: 'Add a passkey' }).click()
+    await expect(page.getByRole('status')).toContainText('Passkey added.')
+    await page.getByRole('button', { name: 'Sign out' }).click()
+    await page.getByRole('button', { name: 'Sign in with a passkey' }).click()
+    await expect(page.getByLabel('Cable network name')).toHaveValue('Cable TV admin')
+    await page.getByRole('button', { name: 'Sign out' }).click()
+
+    await page.getByRole('button', { name: 'Forgot password?' }).click()
+    await page.getByLabel('Recovery email').fill(email!)
+    await page.getByRole('button', { name: 'Send reset link' }).click()
+    await expect(page.getByRole('status')).toContainText('a reset link will be sent')
+    const { data, error } = await admin.auth.admin.generateLink({ type: 'recovery', email: email!, options: { redirectTo: 'http://localhost:4179/?recovery=1' } })
+    if (error) throw error
+    await page.goto(data.properties.action_link)
+    await page.getByLabel('Password').fill(randomUUID())
+    await page.getByRole('button', { name: 'Save password' }).click()
+    await expect(page.getByRole('heading', { name: 'Welcome, Gokul!' })).toBeVisible()
+
+    const outsider = createClient(backend!, publicKey!, { auth: { persistSession: false } })
+    const result = await outsider.auth.signInWithPassword({ email: secondEmail, password })
+    expect(result.error).toBeNull()
+    const hidden = await outsider.from('owner_workspaces').select('owner_id').eq('owner_id', userIds[0])
+    expect(hidden.error).toBeNull()
+    expect(hidden.data).toEqual([])
+    const write = await outsider.from('owner_workspaces').update({ network_name: 'Other network' }).eq('owner_id', userIds[0]).select()
+    expect(write.error).toBeNull()
+    expect(write.data).toEqual([])
+    const forged = await outsider.from('owner_workspaces').insert({ owner_id: userIds[0], operator_name: 'Other', network_name: 'Other' })
+    expect(forged.error?.code).toBe('42501')
+    const anonymous = createClient(backend!, publicKey!, { auth: { persistSession: false } })
+    expect((await anonymous.from('owner_workspaces').select('owner_id')).error).toBeTruthy()
+  } finally {
+    for (const id of userIds) await admin.auth.admin.deleteUser(id)
+  }
+})

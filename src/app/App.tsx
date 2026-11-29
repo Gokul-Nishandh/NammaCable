@@ -1,26 +1,51 @@
-import { useEffect, useState } from 'react'
-import { ChartColumn, House, Radio, Settings, Users } from 'lucide-react'
-import { Navigate, NavLink, Route, Routes } from 'react-router'
+﻿import { useEffect, useState } from 'react'
+import { ChartColumn, House, Radio, Settings, Users, Fingerprint } from 'lucide-react'
+import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router'
+import type { Session } from '@supabase/supabase-js'
 import en from '../locales/en.json'
 import ta from '../locales/ta.json'
+import { supabase } from '../lib/supabase'
+import { Button } from '../components/ui'
+import { AccessForm, passkeysEnabled } from './AccessForm'
+import { CustomersPreview, Dashboard } from './Dashboard'
+import { WorkspaceForm } from './WorkspaceForm'
+import { initialWorkspace, type Copy, type Language, type Workspace } from './workspace'
 
-const pages = [
-  { path: '/', label: 'home', detail: 'homeDetail', icon: House },
-  { path: '/customers', label: 'customers', detail: 'customersDetail', icon: Users },
-  { path: '/operations', label: 'operations', detail: 'operationsDetail', icon: Radio },
-  { path: '/reports', label: 'reports', detail: 'reportsDetail', icon: ChartColumn },
+const navigation = [
+  { path: '/', label: 'home', icon: House },
+  { path: '/customers', label: 'customers', icon: Users },
+  { path: '/operations', label: 'operations', icon: Radio },
+  { path: '/reports', label: 'reports', icon: ChartColumn },
+  { path: '/settings', label: 'settings', icon: Settings },
 ] as const
-const navigation = [...pages, { path: '/settings', label: 'settings', icon: Settings }] as const
 const themes = ['system', 'light', 'dark'] as const
 type Theme = (typeof themes)[number]
+const preview = !supabase
+
+function previewWorkspace(): Workspace | null {
+  try { return JSON.parse(localStorage.getItem('nammacable.preview.workspace') ?? 'null') }
+  catch { return null }
+}
 
 export function App() {
-  const [language, setLanguage] = useState<'en' | 'ta'>(() => localStorage.getItem('language') === 'ta' ? 'ta' : 'en')
+  const [language, setLanguage] = useState<Language>(() => localStorage.getItem('language') === 'ta' ? 'ta' : 'en')
   const [theme, setTheme] = useState<Theme>(() => {
     const saved = localStorage.getItem('theme')
     return saved === 'light' || saved === 'dark' ? saved : 'system'
   })
+  const [session, setSession] = useState<Session | null | undefined>(supabase ? undefined : null)
+  const [previewAccess, setPreviewAccess] = useState(() => sessionStorage.getItem('nammacable.preview.access') === '1')
+  const [recovery, setRecovery] = useState(() => !preview && new URLSearchParams(location.search).has('recovery'))
+  const [workspace, setWorkspace] = useState<Workspace | null>(null)
+  const [loadingWorkspace, setLoadingWorkspace] = useState(!preview)
+  const [loadError, setLoadError] = useState(false)
+  const [passkeyStatus, setPasskeyStatus] = useState('')
+  const [registering, setRegistering] = useState(false)
+  const [signOutError, setSignOutError] = useState(false)
+  const userId = session?.user.id
   const messages = language === 'ta' ? ta : en
+  const t: Copy = (english, tamil) => language === 'ta' ? tamil : english
+  const route = useLocation()
 
   useEffect(() => {
     document.documentElement.lang = language
@@ -32,40 +57,129 @@ export function App() {
     localStorage.setItem('theme', theme)
   }, [theme])
 
+  useEffect(() => {
+    const client = supabase
+    if (!client) return
+    const { data } = client.auth.onAuthStateChange((event, value) => {
+      if (event === 'PASSWORD_RECOVERY') setRecovery(true)
+      setSession(value)
+    })
+    return () => data.subscription.unsubscribe()
+  }, [])
+
+  useEffect(() => {
+    const client = supabase
+    if (!client || !userId) return
+    let active = true
+    setLoadingWorkspace(true)
+    setWorkspace(null)
+    void client.from('owner_workspaces').select('operator_name,network_name,business_phone,business_address,upi_id,locale').eq('owner_id', userId).maybeSingle().then(({ data, error }) => {
+      if (!active) return
+      setLoadError(Boolean(error))
+      setWorkspace(data as Workspace | null)
+      setLoadingWorkspace(false)
+    })
+    return () => { active = false }
+  }, [userId])
+
+  useEffect(() => {
+    const id = route.hash.slice(1)
+    if (id) document.getElementById(id)?.scrollIntoView({ block: 'nearest' })
+  }, [route.hash])
+
+  async function save(updated: Workspace) {
+    if (!updated.operator_name || !updated.network_name) throw new Error('Required business details')
+    if (supabase) {
+      if (!userId) throw new Error('Sign-in required')
+      const operation = workspace
+        ? supabase.from('owner_workspaces').update(updated).eq('owner_id', userId)
+        : supabase.from('owner_workspaces').insert(updated)
+      const { error } = await operation.select('owner_id').single()
+      if (error) throw error
+      setWorkspace(updated)
+    } else {
+      localStorage.setItem('nammacable.preview.workspace', JSON.stringify(updated))
+      setWorkspace(updated)
+    }
+    setLanguage(updated.locale)
+  }
+
+  function finishRecovery() {
+    history.replaceState(history.state, '', location.pathname)
+    setRecovery(false)
+  }
+
+  async function signOut() {
+    setSignOutError(false)
+    if (supabase) {
+      const { error } = await supabase.auth.signOut({ scope: 'local' })
+      if (error) { setSignOutError(true); return }
+    }
+    sessionStorage.removeItem('nammacable.preview.access')
+    setPreviewAccess(false)
+    setWorkspace(null)
+    setPasskeyStatus('')
+  }
+
+  const preferences = <div className="preferences">
+    <label>{messages.language}<select value={language} onChange={(event) => setLanguage(event.target.value === 'ta' ? 'ta' : 'en')}><option value="en">English</option><option value="ta" lang="ta">தமிழ்</option></select></label>
+    <label>{messages.appearance}<select value={theme} onChange={(event) => setTheme(event.target.value as Theme)}>{themes.map((value) => <option key={value} value={value}>{messages[value]}</option>)}</select></label>
+  </div>
+
+  if (session === undefined || (userId && loadingWorkspace && !recovery)) return <main className="access-layout"><p role="status">{t('Loading…', 'ஏற்றுகிறது…')}</p></main>
+  if (supabase && !session && recovery) return <main className="access-layout"><section className="access-card"><h1>{t('Reset link expired', 'மீட்பு இணைப்பு காலாவதியானது')}</h1><Button onClick={finishRecovery}>{t('Return to sign in', 'உள்நுழைவிற்குத் திரும்பு')}</Button></section></main>
+  if (recovery || (preview ? !previewAccess : !session)) return <AccessForm t={t} recovery={recovery} finishRecovery={finishRecovery} preferences={preferences} enterPreview={() => {
+    sessionStorage.setItem('nammacable.preview.access', '1')
+    setPreviewAccess(true)
+  }} />
+  if (loadError) return <main className="access-layout"><section className="access-card"><h1>{t('Could not load your workspace', 'வணிக விவரங்களை ஏற்ற முடியவில்லை')}</h1><Button onClick={() => location.reload()}>{t('Try again', 'மீண்டும் முயலவும்')}</Button><Button className="secondary" onClick={() => void signOut()}>{t('Sign out', 'வெளியேறு')}</Button>{signOutError && <p role="alert">{t('Sign-out failed. Try again.', 'வெளியேற முடியவில்லை. மீண்டும் முயலவும்.')}</p>}</section></main>
+
+  const profile = preview ? workspace ?? previewWorkspace() : workspace
+  if (!profile) return <main className="access-layout"><section className="access-card">
+    <h1>{t('Set up your business', 'உங்கள் வணிகத்தை அமைக்கவும்')}</h1>
+    {preview && <p className="preview-note">{t('Phone preview · Use sample details.', 'கைபேசி முன்னோட்டம் · மாதிரி விவரங்களைப் பயன்படுத்தவும்.')}</p>}
+    <WorkspaceForm initial={{ ...initialWorkspace, locale: language }} t={t} save={save} />
+  </section></main>
+
   return (
     <div className="shell">
-      <header className="brand"><Radio size={23} aria-hidden="true" /> NammaCable</header>
+      <header className="brand"><Link to="/" className="brand-link"><span className="brand-icon"><Radio size={22} /></span><span>NammaCable<small>{profile.network_name}</small></span></Link><Link className="header-avatar" to="/settings" aria-label={messages.settings}>{Array.from(profile.operator_name)[0]}</Link></header>
       <nav aria-label={messages.navigation}>
-        {navigation.map(({ path, label, icon: Icon }) => (
-          <NavLink to={path} end key={path}>
-            <Icon size={21} aria-hidden="true" />
-            <span>{messages[label]}</span>
-          </NavLink>
-        ))}
+        {navigation.map(({ path, label, icon: Icon }) => <NavLink to={path} end key={path}><Icon size={21} aria-hidden="true" /><span>{messages[label]}</span></NavLink>)}
       </nav>
-      <main>
+      <main className="workspace-main">
+        {preview && <p className="preview-note">{t('Phone preview · Sample data', 'கைபேசி முன்னோட்டம் · மாதிரித் தரவு')}</p>}
         <Routes>
-          {pages.map(({ path, label, detail }) => (
-            <Route key={path} path={path} element={<section><h1>{messages[label]}</h1><p>{messages[detail]}</p></section>} />
-          ))}
-          <Route path="/settings" element={(
-            <section>
-              <h1>{messages.settings}</h1>
-              <div className="preferences">
-                <label>{messages.language}
-                  <select value={language} onChange={(event) => setLanguage(event.target.value === 'ta' ? 'ta' : 'en')}>
-                    <option value="en" lang="en">English</option>
-                    <option value="ta" lang="ta">தமிழ்</option>
-                  </select>
-                </label>
-                <label>{messages.appearance}
-                  <select value={theme} onChange={(event) => setTheme(event.target.value as Theme)}>
-                    {themes.map((value) => <option key={value} value={value}>{messages[value]}</option>)}
-                  </select>
-                </label>
-              </div>
-            </section>
-          )} />
+          <Route path="/" element={<Dashboard workspace={profile} t={t} preview={preview} />} />
+          <Route path="/customers" element={<CustomersPreview preview={preview} t={t} />} />
+          <Route path="/operations" element={<section><h1>{messages.operations}</h1><div className="operation-list">
+            <article id="reminders"><h2>{t('Payment reminders', 'கட்டண நினைவூட்டல்கள்')}</h2><p>{t('Scheduled for Phase 5.', 'ஐந்தாம் கட்டத்தில் கிடைக்கும்.')}</p></article>
+            <article id="announcements"><h2>{t('Announcements', 'அறிவிப்புகள்')}</h2><p>{t('Scheduled for Phase 5.', 'ஐந்தாம் கட்டத்தில் கிடைக்கும்.')}</p></article>
+            <article id="dm-go"><h2>DM GO</h2><p>{t('Distributor shortcuts are scheduled for Phase 6.', 'விநியோகஸ்தர் இணைப்புகள் ஆறாம் கட்டத்தில் கிடைக்கும்.')}</p></article>
+          </div></section>} />
+          <Route path="/reports" element={<section><h1>{messages.reports}</h1><p>{t('Collection reports will be available in Phase 7.', 'வசூல் அறிக்கைகள் ஏழாம் கட்டத்தில் கிடைக்கும்.')}</p></section>} />
+          <Route path="/settings" element={<section className="settings-panel">
+            <h1>{messages.settings}</h1>{preferences}
+            <h2>{t('Business profile', 'வணிக விவரங்கள்')}</h2>
+            <WorkspaceForm initial={profile} t={t} save={save} />
+            <div className="settings-buttons">
+              {supabase && passkeysEnabled && window.PublicKeyCredential && <Button disabled={registering} className="secondary" onClick={async () => {
+                setRegistering(true)
+                setPasskeyStatus('')
+                try {
+                  const { error } = await supabase!.auth.registerPasskey()
+                  setPasskeyStatus(error ? t('Passkey setup failed.', 'பாஸ்கீ அமைப்பு தோல்வியடைந்தது.') : t('Passkey added.', 'பாஸ்கீ சேர்க்கப்பட்டது.'))
+                } catch {
+                  setPasskeyStatus(t('Passkey setup failed.', 'பாஸ்கீ அமைப்பு தோல்வியடைந்தது.'))
+                } finally {
+                  setRegistering(false)
+                }
+              }}><Fingerprint size={20} />{t('Add a passkey', 'பாஸ்கீ சேர்')}</Button>}
+              <Button className="secondary" onClick={() => void signOut()}>{t('Sign out', 'வெளியேறு')}</Button>
+            </div>
+            {passkeyStatus && <p role="status">{passkeyStatus}</p>}
+            {signOutError && <p role="alert">{t('Sign-out failed. Try again.', 'வெளியேற முடியவில்லை. மீண்டும் முயலவும்.')}</p>}
+          </section>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>

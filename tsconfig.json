@@ -9,6 +9,7 @@
     "isolatedModules": true,
     "skipLibCheck": true,
     "resolveJsonModule": true,
+    "paths": { "@/*": ["./src/*"] },
     "noEmit": true,
     "types": ["vite/client"]
   },

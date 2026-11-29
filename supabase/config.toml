@@ -1,1 +1,17 @@
 project_id = "nammacable"
+
+[auth]
+site_url = "http://localhost:5173"
+additional_redirect_urls = ["http://localhost:5173/?recovery=1", "http://localhost:4179/?recovery=1"]
+enable_signup = false
+
+[auth.passkey]
+enabled = true
+
+[auth.webauthn]
+rp_display_name = "NammaCable"
+rp_id = "localhost"
+rp_origins = ["http://localhost:5173", "http://localhost:4179"]
+
+[db.seed]
+enabled = false

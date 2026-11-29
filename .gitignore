@@ -7,3 +7,6 @@ dist/
 supabase/.temp/
 supabase/.branches/
 /NammaCable_Final_Product_Blueprint.pdf
+/outputs/nammacable-site.tar.gz
+test-results/
+playwright-report/

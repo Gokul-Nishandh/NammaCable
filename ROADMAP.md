@@ -7,8 +7,9 @@ The blueprint targets 45 development days. Day 23 is the first end-to-end collec
 - [x] Check the existing GitHub remote and wire it to the local project.
 - [x] Scaffold React, TypeScript, Vite, Tailwind and Lucide with mobile tabs and desktop navigation.
 - [x] Add Midnight Violet tokens and persistent English/Tamil and light/dark/system settings.
-- [ ] Add shadcn/ui primitives as the first real forms and dialogs need them. Test visual contrast and Tamil label wrapping on the operator’s Android device.
-- [ ] Run local Supabase and create the first migration, seed fictional records and test migrations from a blank database.
+- [x] Configure shadcn/ui conventions and add the button and input primitives used by access and onboarding.
+- [x] Run local Supabase and apply the first owner workspace migration.
+- [ ] Check contrast and Tamil label wrapping on the operator’s physical Android device.
 - [ ] Confirm billing cutoff, activation and disconnection rules, accepted opening balances, permitted payment allocations and the source notebook or CSV format with the operator.
 - [ ] Begin Meta onboarding and request the supported DM GO links and API documentation through the operator’s distributor contact. Confirm portfolio ownership and access before connecting credentials.
 
@@ -16,11 +17,11 @@ The blueprint targets 45 development days. Day 23 is the first end-to-end collec
 
 ## Days 6–10 · Authentication and onboarding
 
-- Model businesses, profiles and memberships. Add RLS and tenant-scoped relational constraints wherever records reference business-owned entities.
-- Create owner onboarding for operator name, network, phone, address, UPI ID, locale and optional logo. Create the business and owner membership atomically.
-- Build sign-in, recovery, logout and session-aware routing. Verify how username login maps to the chosen Supabase authentication flow before locking down the UI. Avoid public account lookup.
-- Test passkey enrollment, sign-in and recovery using the intended HTTPS origin and the operator’s device. Keep a working password recovery path.
-- Test guest denial and use two fictional businesses to exercise read and write isolation.
+- Model the Phase 2 single-owner workspace with owner-only row-level security. Expand the model to membership and business-scoped relations before introducing employee accounts.
+- Capture operator name, network, phone, address, UPI ID and locale in onboarding and Settings. Logo uploads remain a separate follow-up.
+- Use Supabase for configured-owner password sign-in, recovery, logout and session-aware routing. The first release maps the single owner name to a configured account alias.
+- Verify passkey enrollment, sign-in and recovery on the hosted HTTPS origin and the operator’s device. Keep password recovery available.
+- Verify guest denial and use two fictional owner accounts to exercise read and write isolation.
 
 **Exit check** — The owner can sign in, recover access and complete onboarding. A member of one business cannot read or mutate another business’s records.
 
