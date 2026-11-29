@@ -37,7 +37,21 @@ To test recovery locally, request a link with the test email, open Mailpit from 
 
 ## Hosted authentication
 
-For live owner data, deploy the migrations to a hosted Supabase project, disable self-service sign-up, provision the owner with a private strong password, and build with the public frontend variables above. Set the Site URL and recovery redirect to your HTTPS origin and `/?recovery=1`, respectively. Configure email delivery. Enable passkeys on the hosted project with that origin and its hostname as the relying party ID, then verify enrollment and sign-in on the target device. Use a build without these variables only for sample data.
+1. Open the [Supabase dashboard](https://supabase.com/dashboard), sign in, and create a project named `NammaCable`. Choose South Asia (Mumbai) for operators in Tamil Nadu. Save the generated database password in your password manager.
+2. From PowerShell in this repository, sign in with `npx.cmd supabase@2 login` and finish the browser authorization. Run `npx.cmd supabase@2 link --project-ref YOUR_PROJECT_REF`, then `npx.cmd supabase@2 db push --dry-run`. Confirm the project and pending migration, then run `npx.cmd supabase@2 db push`. Keep the migration tracked in Git.
+3. Under Authentication, enable the Email provider and disable self-service sign-up. In Users, create a confirmed owner with an accessible recovery email and a strong password. In URL Configuration, enter `https://nammacable-gokul.pileddrift16.chatgpt.site` as the Site URL and add `https://nammacable-gokul.pileddrift16.chatgpt.site/?recovery=1` under Redirect URLs.
+4. For recovery email to recipients outside the Supabase organization, configure custom SMTP in Authentication. For an initial smoke test using the built-in mailer, use an owner address that is an authorized member of the Supabase organization. Keep SMTP credentials in Supabase.
+5. Under Authentication → Passkeys, enable passkeys and set the display name to `NammaCable`, the relying party ID to `nammacable-gokul.pileddrift16.chatgpt.site`, and the allowed origin to `https://nammacable-gokul.pileddrift16.chatgpt.site`.
+6. Use the project's Connect dialog to copy the Project URL and publishable key. Copy `.env.example` to `.env.hosted` and fill in those values and the owner email. Set `VITE_ENABLE_PASSKEYS=true` after enabling the server setting. `.env.hosted` is Git-ignored. The build embeds the publishable key and owner email, so use a recovery email alias suitable for that audience. Keep the database password, service-role key and access token out of this file.
+
+```powershell
+Copy-Item .env.example .env.hosted
+# Fill in .env.hosted before running these commands.
+npm.cmd run check:hosted
+npm.cmd run build:hosted
+```
+
+Deploy that build's `dist` directory to the private site. Open the live URL directly in your phone's browser. Sign in as `Gokul` with the owner password, save the `Cable TV admin` profile, and test sign-out, the recovery email link, and Settings → Add a passkey followed by Sign in with a passkey. Use the sample preview only with fictional data.
 
 [Vite environment variables](https://vite.dev/guide/env-and-mode) · [Supabase local development](https://supabase.com/docs/guides/local-development) · [Supabase passkey configuration](https://supabase.com/docs/guides/auth/passkeys)
 
