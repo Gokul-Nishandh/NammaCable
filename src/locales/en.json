@@ -1,0 +1,8 @@
+{
+  "home": "Home", "customers": "Customers", "operations": "Operations", "reports": "Reports", "settings": "Settings",
+  "navigation": "Main navigation", "language": "Language", "appearance": "Appearance", "system": "System", "light": "Light", "dark": "Dark",
+  "homeDetail": "Your daily collection overview will appear here.",
+  "customersDetail": "Search customer records and view their monthly payment history.",
+  "operationsDetail": "Manage customer communications and access cable service tools.",
+  "reportsDetail": "Review collections, outstanding balances and daily closing totals."
+}
