@@ -55,10 +55,24 @@ Run the billing integration test with Bash and `psql` against a fresh, disposabl
 DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres ./scripts/test-billing.sh
 ```
 
+## Operations and reporting
+
+- In Customers, set the service address, route group, box number, international phone number and message language. The box number is unique within each owner workspace.
+- In Operations, record permission before opening WhatsApp reminders, individual announcements, or receipts for that customer. Changing the number requires new consent. Sending takes place in WhatsApp. Provider credentials, approved Meta templates and a verified webhook are required for automated messaging.
+- Use Collection Walk to filter customers with balances by route and open the payment screen. Record promises, complaints, and route outages in Service cases.
+- Reports groups cash, UPI movements and expenses by Asia/Kolkata business date. Reversals are signed movements on their own dates. CSV amounts are integer paise. Cash closing preserves the ledger value at closing time alongside counted cash and discrepancy notes.
+- DM GO supports copying the selected customer's box number. Launch and direct API operations require a confirmed distributor link or API.
+
+On a disposable migrated database, run the billing integration test above followed by these operations checks using the same database. The operations fixtures are rolled back.
+
+```bash
+psql "$DATABASE_URL" -X -f scripts/test-operations.sql
+```
+
 ## Hosted authentication
 
 1. Open the [Supabase dashboard](https://supabase.com/dashboard), sign in, and create a project named `NammaCable`. Choose South Asia (Mumbai) for operators in Tamil Nadu. Save the generated database password in your password manager.
-2. From PowerShell in this repository, sign in with `npx.cmd supabase@2 login` and finish the browser authorization. Run `npx.cmd supabase@2 link --project-ref YOUR_PROJECT_REF`, then `npx.cmd supabase@2 db push --dry-run`. Confirm the project and pending migrations, then run `npx.cmd supabase@2 db push`. Apply both billing migrations before deploying the Collections frontend. Keep the migration tracked in Git.
+2. From PowerShell in this repository, sign in with `npx.cmd supabase@2 login` and finish the browser authorization. Run `npx.cmd supabase@2 link --project-ref YOUR_PROJECT_REF`, then `npx.cmd supabase@2 db push --dry-run`. Confirm the project and pending migrations, then run `npx.cmd supabase@2 db push`. Apply all repository migrations before deploying the frontend. Keep the migration tracked in Git.
 3. Under Authentication, enable the Email provider and disable self-service sign-up. In Users, create a confirmed owner with an accessible recovery email and a strong password. In URL Configuration, enter `https://nammacable-gokul.pileddrift16.chatgpt.site` as the Site URL and add `https://nammacable-gokul.pileddrift16.chatgpt.site/?recovery=1` under Redirect URLs.
 4. For recovery email to recipients outside the Supabase organization, configure custom SMTP in Authentication. For an initial smoke test using the built-in mailer, use an owner address that is an authorized member of the Supabase organization. Keep SMTP credentials in Supabase.
 5. Under Authentication → Passkeys, enable passkeys and set the display name to `NammaCable`, the relying party ID to `nammacable-gokul.pileddrift16.chatgpt.site`, and the allowed origin to `https://nammacable-gokul.pileddrift16.chatgpt.site`.

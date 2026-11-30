@@ -1,10 +1,11 @@
+import { useSearchParams } from 'react-router'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Button, Input } from '../components/ui'
 import { supabase } from '../lib/supabase'
 import type { Copy } from './workspace'
 
-type Customer = { id: string; customer_number: number; display_name: string; monthly_fee_paise: number | null; preferred_method: 'cash' | 'upi'; active: boolean }
+type Customer = { id: string; customer_number: number; display_name: string; monthly_fee_paise: number | null; preferred_method: 'cash' | 'upi'; active: boolean; phone_e164: string | null; service_address: string | null; route_group: string | null; box_number: string | null; messaging_locale: string }
 type Bill = { id: string; billing_month: string; total_paise: number; outstanding_paise: number; status: string }
 type Payment = { id: string; amount_paise: number; method: string; reference: string | null; receipts: { id: string; issued_at: string; network_name: string; customer_name: string } | null; payment_reversals: { reason: string } | null; payment_allocations: { bill_id: string; amount_paise: number }[] }
 
@@ -16,7 +17,7 @@ export const money = (paise: number) => new Intl.NumberFormat('en-IN', {
   style: 'currency', currency: 'INR',
 }).format(paise / 100)
 
-function paise(value: string) {
+export function paise(value: string) {
   if (!/^\d{1,7}(?:\.\d{1,2})?$/.test(value)) throw new Error('Enter an amount in rupees with up to two decimal places.')
   const [rupees, fraction = ''] = value.split('.')
   return Number(rupees) * 100 + Number(fraction.padEnd(2, '0'))
@@ -28,7 +29,9 @@ function fail(error: unknown) {
 }
 
 export function Collections({ t }: { t: Copy }) {
-  const [query, setQuery] = useState('')
+  const [params] = useSearchParams()
+  const routeCustomer = params.get('customer')
+  const [query, setQuery] = useState(routeCustomer ?? '')
   const [customers, setCustomers] = useState<Customer[]>([])
   const [selected, setSelected] = useState<Customer>()
   const [editing, setEditing] = useState(false)
@@ -44,14 +47,21 @@ export function Collections({ t }: { t: Copy }) {
     const db = supabase!
     let active = true
     const timer = window.setTimeout(async () => {
-      let request = db.from('customers').select('id,customer_number,display_name,monthly_fee_paise,preferred_method,active')
+      let request = db.from('customers').select('id,customer_number,display_name,monthly_fee_paise,preferred_method,active,phone_e164,service_address,route_group,box_number,messaging_locale')
         .order('customer_number').limit(100)
-      if (/^\d+$/.test(search) && Number.isSafeInteger(Number(search))) request = request.eq('customer_number', Number(search))
-      else if (search) request = request.ilike('display_name', '%' + search.replace(/[\\%_]/g, '\\$&') + '%')
+      if (/^\d+$/.test(search) && Number.isSafeInteger(Number(search))) request = request.or('customer_number.eq.' + Number(search) + ',box_number.eq.' + search + ',phone_e164.ilike.*' + search + '*')
+      else if (/^\+[1-9]\d{7,14}$/.test(search)) request = request.eq('phone_e164', search)
+      else if (/^[A-Za-z0-9-]+\d[A-Za-z0-9-]*$/.test(search)) {
+        request = request.or('box_number.eq.' + search.toUpperCase() + ',display_name.ilike.*' + search + '*')
+      } else if (search) request = request.ilike('display_name', '%' + search.replace(/[\\%_]/g, '\\$&') + '%')
       try {
         const { data, error } = await request
         if (error) throw error
-        if (active) { setCustomers(data as Customer[]); setSearchError('') }
+        if (active) {
+          const results = data as Customer[]
+          setCustomers(results); setSearchError('')
+          if (routeCustomer === search) setSelected(results.find((customer) => String(customer.customer_number) === routeCustomer))
+        }
       } catch (error) {
         if (active) { setCustomers([]); setSearchError(fail(error)) }
       } finally {
@@ -59,7 +69,7 @@ export function Collections({ t }: { t: Copy }) {
       }
     }, 180)
     return () => { active = false; window.clearTimeout(timer) }
-  }, [search, refresh])
+  }, [search, refresh, routeCustomer])
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -68,12 +78,15 @@ export function Collections({ t }: { t: Copy }) {
     try {
       const fee = String(fields.get('fee') || '')
       const changes = { display_name: String(fields.get('name')).trim(), monthly_fee_paise: fee ? paise(fee) : null,
-        preferred_method: String(fields.get('method')), active: fields.get('active') === 'on' }
+        preferred_method: String(fields.get('method')), active: fields.get('active') === 'on',
+        phone_e164: String(fields.get('phone')).trim() || null, service_address: String(fields.get('address')).trim() || null,
+        route_group: String(fields.get('group')).trim() || null, box_number: String(fields.get('box')).trim().toUpperCase() || null,
+        messaging_locale: String(fields.get('locale')) }
+      const { active, ...profile } = changes
       const request = selected
-        ? supabase!.from('customers').update(changes).eq('id', selected.id)
+        ? supabase!.from('customers').update({ ...profile, active }).eq('id', selected.id)
         : supabase!.from('customers').insert({
-            display_name: changes.display_name, monthly_fee_paise: changes.monthly_fee_paise,
-            preferred_method: changes.preferred_method, customer_number: Number(fields.get('number')),
+            ...profile, customer_number: Number(fields.get('number')),
           })
       const { data, error } = await request.select().single()
       if (error) throw error
@@ -102,7 +115,7 @@ export function Collections({ t }: { t: Copy }) {
     </div>
     {message && <p role="status">{message}</p>}
     {error && <p role="alert">{error}</p>}
-    <label className="ledger-label">{t('Search by name or exact customer number', 'பெயர் அல்லது வாடிக்கையாளர் எண்ணால் தேடவும்')}
+    <label className="ledger-label">{t('Search by name, number, phone or box number', 'பெயர், எண், தொலைபேசி அல்லது பெட்டி எண்ணால் தேடவும்')}
       <Input type="search" value={query} onChange={(event) => setQuery(event.target.value)} />
     </label>
     {loadedQuery !== search ? <p role="status">{t('Loading customers…', 'வாடிக்கையாளர்கள் ஏற்றப்படுகிறார்கள்…')}</p> :
@@ -118,6 +131,11 @@ export function Collections({ t }: { t: Copy }) {
       {!selected && <label>{t('Customer number', 'வாடிக்கையாளர் எண்')}<Input name="number" type="number" min="1" max="9007199254740991" required /></label>}
       <label>{t('Name', 'பெயர்')}<Input name="name" defaultValue={selected?.display_name} required maxLength={160} /></label>
       <label>{t('Monthly fee (₹)', 'மாதக் கட்டணம் (₹)')}<Input name="fee" inputMode="decimal" defaultValue={selected?.monthly_fee_paise ? selected.monthly_fee_paise / 100 : ''} /></label>
+      <label>{t('Phone with country code', 'நாட்டுக் குறியீட்டுடன் தொலைபேசி')}<Input name="phone" type="tel" placeholder="+91…" defaultValue={selected?.phone_e164 ?? ''} /></label>
+      <label>{t('Service address', 'சேவை முகவரி')}<Input name="address" maxLength={300} defaultValue={selected?.service_address ?? ''} /></label>
+      <label>{t('Route group', 'வழித்தடக் குழு')}<Input name="group" maxLength={80} defaultValue={selected?.route_group ?? ''} /></label>
+      <label>{t('Set-top box number', 'பெட்டி எண்')}<Input name="box" maxLength={40} defaultValue={selected?.box_number ?? ''} /></label>
+      <label>{t('Message language', 'செய்தி மொழி')}<select className="input" name="locale" defaultValue={selected?.messaging_locale ?? 'en'}><option value="en">English</option><option value="ta">தமிழ்</option></select></label>
       <MethodField initial={selected?.preferred_method ?? 'cash'} t={t} />
       {selected && <label><span><input type="checkbox" name="active" defaultChecked={selected.active} /> {t('Active', 'செயலில்')}</span></label>}
       <div className="settings-buttons"><Button type="submit" disabled={busy}>{t('Save customer', 'சேமி')}</Button><Button className="secondary" disabled={busy} onClick={() => setEditing(false)}>{t('Cancel', 'ரத்து செய்')}</Button></div>
@@ -135,6 +153,7 @@ function MethodField({ initial, t }: { initial: string; t: Copy }) {
 function CustomerLedger({ customer, refresh, onEdit, t }: { customer: Customer; refresh: number; onEdit: () => void; t: Copy }) {
   const [bills, setBills] = useState<Bill[]>([])
   const [payments, setPayments] = useState<Payment[]>([])
+  const [contact, setContact] = useState<{ phone_e164: string; messaging_locale: string } | null>(null)
   const [year, setYear] = useState(businessMonth().slice(0, 4))
   const [receipt, setReceipt] = useState<string>()
   const [loadError, setLoadError] = useState('')
@@ -164,14 +183,16 @@ function CustomerLedger({ customer, refresh, onEdit, t }: { customer: Customer; 
     let active = true
     void (async () => {
       try {
-        const [billRows, paymentRows] = await Promise.all([
+        const [billRows, paymentRows, contactRow] = await Promise.all([
           db.from('billing_balances').select('id,billing_month,total_paise,outstanding_paise,status').eq('customer_id', customer.id).order('billing_month'),
           db.from('payments').select('id,amount_paise,method,reference,receipts(id,issued_at,network_name,customer_name),payment_reversals(reason),payment_allocations(bill_id,amount_paise)').eq('customer_id', customer.id).order('recorded_at', { ascending: false }).limit(100),
+          db.from('whatsapp_contacts').select('phone_e164,messaging_locale').eq('customer_id', customer.id).maybeSingle(),
         ])
         const error = billRows.error ?? paymentRows.error
         if (error) throw error
         if (active) {
           setBills(billRows.data as Bill[])
+          setContact(contactRow.error ? null : contactRow.data)
           setPayments((paymentRows.data ?? []) as unknown as Payment[])
           setLoadError('')
         }
@@ -197,6 +218,13 @@ function CustomerLedger({ customer, refresh, onEdit, t }: { customer: Customer; 
   const outstanding = bills.filter((bill) => bill.outstanding_paise > 0)
   const visibleBills = bills.filter((bill) => bill.billing_month.startsWith(year))
   const activeReceipt = payments.find((payment) => payment.receipts?.id === receipt)
+  const receiptLink = activeReceipt?.receipts && contact && !activeReceipt.payment_reversals
+    ? 'https://wa.me/' + contact.phone_e164.slice(1) + '?text=' + encodeURIComponent([
+        activeReceipt.receipts.network_name,
+        (contact.messaging_locale === 'ta' ? 'ரசீது ' : 'Receipt ') + activeReceipt.receipts.id,
+        activeReceipt.receipts.customer_name,
+        money(activeReceipt.amount_paise) + ' · ' + (activeReceipt.method === 'upi' ? 'UPI' : contact.messaging_locale === 'ta' ? 'ரொக்கம்' : 'Cash'),
+      ].join('\n')) : null
   const locale = t('en-IN', 'ta-IN')
   const monthLabel = (date: string) => new Intl.DateTimeFormat(locale, { month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }).format(new Date(date))
   const statuses: Record<string, string> = { paid: t('Paid', 'செலுத்தப்பட்டது'), partial: t('Partial', 'பகுதி'), unpaid: t('Unpaid', 'செலுத்தப்படவில்லை') }
@@ -271,6 +299,7 @@ function CustomerLedger({ customer, refresh, onEdit, t }: { customer: Customer; 
           <p className="receipt-id">{activeReceipt.receipts.id}</p>
           <strong>{money(activeReceipt.amount_paise)} · {activeReceipt.method === 'cash' ? t('Cash', 'ரொக்கம்') : 'UPI'}</strong>
           {activeReceipt.reference && <p>{activeReceipt.reference}</p>}
+          {receiptLink && <a className="button secondary" href={receiptLink} target="_blank" rel="noreferrer">{t('Open receipt in WhatsApp', 'ரசீதை வாட்ஸ்அப்பில் திற')}</a>}
           <ul>{activeReceipt.payment_allocations.map((allocation) => {
             const bill = bills.find((item) => item.id === allocation.bill_id)
             return <li key={allocation.bill_id}>{bill && monthLabel(bill.billing_month)} · {money(allocation.amount_paise)}</li>

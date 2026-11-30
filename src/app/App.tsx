@@ -9,6 +9,8 @@ import { Button } from '../components/ui'
 import { AccessForm, passkeysEnabled } from './AccessForm'
 import { CustomersPreview, Dashboard } from './Dashboard'
 import { Collections } from './Collections'
+import { Operations } from './Operations'
+import { Reports } from './Reports'
 import { WorkspaceForm } from './WorkspaceForm'
 import { initialWorkspace, type Copy, type Language, type Workspace } from './workspace'
 
@@ -153,12 +155,8 @@ export function App() {
         <Routes>
           <Route path="/" element={<Dashboard workspace={profile} t={t} preview={preview} />} />
           <Route path="/customers" element={preview ? <CustomersPreview preview t={t} /> : <Collections t={t} />} />
-          <Route path="/operations" element={<section><h1>{messages.operations}</h1><div className="operation-list">
-            <article id="reminders"><h2>{t('Payment reminders', 'கட்டண நினைவூட்டல்கள்')}</h2><p>{t('Scheduled for Phase 5.', 'ஐந்தாம் கட்டத்தில் கிடைக்கும்.')}</p></article>
-            <article id="announcements"><h2>{t('Announcements', 'அறிவிப்புகள்')}</h2><p>{t('Scheduled for Phase 5.', 'ஐந்தாம் கட்டத்தில் கிடைக்கும்.')}</p></article>
-            <article id="dm-go"><h2>DM GO</h2><p>{t('Distributor shortcuts are scheduled for Phase 6.', 'விநியோகஸ்தர் இணைப்புகள் ஆறாம் கட்டத்தில் கிடைக்கும்.')}</p></article>
-          </div></section>} />
-          <Route path="/reports" element={<section><h1>{messages.reports}</h1><p>{t('Collection reports will be available in Phase 7.', 'வசூல் அறிக்கைகள் ஏழாம் கட்டத்தில் கிடைக்கும்.')}</p></section>} />
+          <Route path="/operations" element={preview ? <section><h1>{messages.operations}</h1><p>{t('Connect Supabase to use operations.', 'செயல்பாடுகளைப் பயன்படுத்த Supabase இணைக்கவும்.')}</p></section> : <Operations t={t} workspace={profile} />} />
+          <Route path="/reports" element={preview ? <section><h1>{messages.reports}</h1><p>{t('Connect Supabase to view live reports.', 'அறிக்கைகளைப் பார்க்க Supabase இணைக்கவும்.')}</p></section> : <Reports t={t} />} />
           <Route path="/settings" element={<section className="settings-panel">
             <h1>{messages.settings}</h1>{preferences}
             <h2>{t('Business profile', 'வணிக விவரங்கள்')}</h2>
