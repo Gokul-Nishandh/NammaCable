@@ -6,6 +6,7 @@ def releaseCredentials = [
     alias: System.getenv('ANDROID_UPLOAD_KEY_ALIAS'),
     keyPassword: System.getenv('ANDROID_UPLOAD_KEY_PASSWORD')
 ]
+def appVersionCode = (System.getenv('ANDROID_VERSION_CODE') ?: '1').toInteger()
 def canSign = releaseCredentials.values().every { it }
 if (gradle.startParameter.taskNames.any { it.toLowerCase().contains('release') } && !canSign) {
     throw new GradleException('Supply all four ANDROID_UPLOAD_* signing environment variables.')
@@ -18,7 +19,7 @@ android {
         applicationId "com.nammacable.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode (System.getenv('ANDROID_VERSION_CODE') ?: '1').toInteger()
+        versionCode = appVersionCode
         versionName "1.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
@@ -30,10 +31,10 @@ android {
     signingConfigs {
         if (canSign) {
             release {
-                storeFile file(releaseCredentials.file)
-                storePassword releaseCredentials.storePassword
-                keyAlias releaseCredentials.alias
-                keyPassword releaseCredentials.keyPassword
+                storeFile = project.file(releaseCredentials.file)
+                storePassword = releaseCredentials.storePassword
+                keyAlias = releaseCredentials.alias
+                keyPassword = releaseCredentials.keyPassword
             }
         }
     }
