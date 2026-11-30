@@ -31,9 +31,29 @@ npx.cmd supabase@2 status
 Copy-Item .env.example .env.local
 ```
 
-The CLI applies the owner workspace migration on first startup. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` from the local CLI output. An older CLI may label the browser key `anon`. In local Supabase Studio, provision a confirmed owner under Authentication → Users with a test email and a password of at least eight characters. Set `VITE_OWNER_EMAIL` to that address. The sign-in screen maps the single supported username `Gokul` to this address. That Vite value is visible in the browser bundle. Use an account alias suitable for client-side configuration. Keep server credentials in the backend environment. Restart Vite after changes.
+The CLI applies the repository migrations on first startup. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` from the local CLI output. An older CLI may label the browser key `anon`. In local Supabase Studio, provision a confirmed owner under Authentication → Users with a test email and a password of at least eight characters. Set `VITE_OWNER_EMAIL` to that address. The sign-in screen maps the single supported username `Gokul` to this address. That Vite value is visible in the browser bundle. Use an account alias suitable for client-side configuration. Keep server credentials in the backend environment. Restart Vite after changes.
 
 To test recovery locally, request a link with the test email, open Mailpit from `supabase status`, and follow the latest recovery link. To test passkeys, enable `VITE_ENABLE_PASSKEYS=true`, start Vite at `http://localhost:5173`, add a passkey in Settings, sign out and sign in using the passkey. The local Supabase configuration declares `localhost` as the relying party.
+
+## Phase 3 billing API
+
+Apply the migrations to local Supabase before calling these endpoints. An authenticated owner with a saved workspace can insert a customer with `customer_number` and `display_name` and read back its UUID.
+
+| Supabase RPC | Inputs and result |
+| --- | --- |
+| `create_monthly_bill` | Pass `p_customer_id`, `p_billing_month` as the first day of a current or past month, and `p_items` as an array of objects with `description` and integer `amount_paise`. Returns the bill UUID. A repeat for the same customer and month returns the original bill and preserves its prices. |
+| `record_payment` | Pass `p_customer_id`, a client-generated UUID `p_request_id`, `p_amount_paise`, `p_method` (`cash` or `upi`), and `p_allocations` as an object mapping bill UUIDs to positive integer paise. Optional inputs are `p_reference` and `p_notes`. Returns the receipt UUID. Reuse the same request ID and payload on retry. |
+| `reverse_payment` | Pass `p_payment_id` from the receipt, a client-generated UUID `p_request_id`, and `p_reason`. Returns the reversed payment UUID. Reuse the same request ID and reason on retry. |
+
+This phase accepts explicit bill items and allocations. Every payment must be fully allocated to existing bills for the same customer. A reversal restores all allocations on the original payment and retains the original receipt. Look up its payment ID in `payment_reversals` to determine whether it was reversed.
+
+Use `billing_balances` to read bill statuses and outstanding amounts. Use `collection_entries` for cash and UPI movements by Asia/Kolkata transaction date. A reversal is a negative movement on its own transaction date, while it immediately restores the balances on the original bills. Automatic plan-based bill generation, billing cutoff rules and the operator’s collection screens are subsequent work.
+
+Run the billing integration test with Bash and `psql` against a fresh, disposable local Supabase database after migrations. The test creates two owners and leaves its fixtures in that database. Use a new or reset disposable instance for another run.
+
+```bash
+DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres ./scripts/test-billing.sh
+```
 
 ## Hosted authentication
 
