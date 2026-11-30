@@ -49,6 +49,13 @@ The production database already received later Groups and Reports versions befor
 
 [Meta Cloud API](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/) / [Meta pricing](https://business.whatsapp.com/products/platform-pricing) / [Supabase secrets](https://supabase.com/docs/guides/functions/secrets)
 
+### Operator checks
+
+- Open **Operations → Payment reminders** or **Announcements**, then choose the WhatsApp send action. Pick an approved template and select one customer, a group or all eligible customers. Enter the announcement text for emergency or restoration templates.
+- Select **Review recipients** to see the eligible count and maximum estimated spend. Select **Send on WhatsApp** once to queue the campaign. Check delivery history to distinguish queued and delivered messages. Verify the manual WhatsApp fallback while the worker is disabled.
+- On Android, sign in and select **Settings → Turn on fingerprint unlock**. Close and reopen the app, and also test returning after one minute away. Test successful verification, cancelling the system prompt, and signing out to return to password sign-in. Signing out clears this device's opt-in. Verify both English and Tamil.
+- Fingerprint unlock protects the app screen for an existing Supabase session. First sign-in and expired-session recovery still use account authentication. Android selects from the strong biometrics enrolled on the device.
+
 ## 3. Android build and device verification
 
 Install Android Studio with API 36, Build Tools 36 and a JDK 21 Gradle JVM, then accept the SDK licence. Capacitor targets API 36 and bundles Vite assets. Configure the staging backend in `.env.hosted` when building a staging APK. Use a separate browser or app installation for production and staging accounts.

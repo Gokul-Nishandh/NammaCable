@@ -127,7 +127,6 @@ export function Operations({ t, workspace }: { t: Copy; workspace: Workspace }) 
     {loadError && <p><Button onClick={() => setRevision((value) => value + 1)}>{t('Retry', 'மீண்டும் முயலவும்')}</Button></p>}
     {!ready && !loadError && <p role="status">{t('Loading operations…', 'செயல்பாடுகள் ஏற்றப்படுகின்றன…')}</p>}
     <ErrorToast message={error || loadToast} dismiss={() => { setError(''); setLoadToast('') }} t={t} />{message && <p role="status">{message}</p>}
-    {whatsappCampaignsEnabled && <Link className="button secondary" to={customerId ? '/communication?customer=' + customerId : '/communication'}>{t('Communication Centre', 'தகவல் தொடர்பு மையம்')}</Link>}
     {ready && !loadError && <>
       {(operation === 'reminders' || operation === 'announcements' || operation === 'dm-go') &&
         <label className="ledger-label">{t('Customer', 'வாடிக்கையாளர்')}<select ref={selection} className="input" value={customerId} onChange={(event) => { setCustomerId(event.target.value); setReminderLanguage(undefined) }}>
@@ -135,7 +134,13 @@ export function Operations({ t, workspace }: { t: Copy; workspace: Workspace }) 
         </select></label>
       }
       <article className="ledger-panel" hidden={operation !== 'reminders' && operation !== 'announcements'}>
-        <details>
+        {whatsappCampaignsEnabled && <Link className="button" to={{ pathname: '/communication', search: new URLSearchParams({
+          kind: operation === 'announcements' ? 'announcement' : 'reminder',
+          customer: customerId,
+        }).toString() }}>
+          {operation === 'announcements' ? t('Send a WhatsApp announcement', 'வாட்ஸ்அப் அறிவிப்பை அனுப்பு') : t('Send WhatsApp reminders', 'வாட்ஸ்அப் நினைவூட்டல்களை அனுப்பு')}
+        </Link>}
+        {selected && <details>
           <summary>{t('WhatsApp consent', 'வாட்ஸ்அப் ஒப்புதல்')}</summary>
           <p>{t('Only send to customers who agreed to receive WhatsApp messages on this number. Record how they agreed, or record an opt-out when they ask to stop.', 'இந்த எண்ணில் வாட்ஸ்அப் செய்திகளைப் பெற ஒப்புதல் அளித்தவர்களுக்கு மட்டும் அனுப்பவும். அவர்கள் எப்படி ஒப்புதல் அளித்தார்கள் அல்லது செய்திகளை நிறுத்தச் சொன்னார்களா என்பதைப் பதிவு செய்யவும்.')}</p>
           {selected?.phone_e164 && <p>{selected.phone_e164} · {contact ? t('Opted in', 'ஒப்புதல் உள்ளது') : t('No active opt-in', 'செயலில் ஒப்புதல் இல்லை')}</p>}
@@ -145,7 +150,7 @@ export function Operations({ t, workspace }: { t: Copy; workspace: Workspace }) 
           <label>{t('Consent evidence', 'ஒப்புதல் சான்று')}<Input name="evidence" placeholder={t('Example: Agreed during installation', 'எடுத்துக்காட்டு: நிறுவலின்போது ஒப்புதல்')} required maxLength={300} /></label>
           <Button type="submit" disabled={busy}>{t('Save consent', 'ஒப்புதலைச் சேமி')}</Button>
         </form>}
-        </details>
+        </details>}
         {selected && !selected.phone_e164 && <p>{t('Add a phone number in Customers first.', 'முதலில் வாடிக்கையாளர் தொலைபேசி எண்ணைச் சேர்க்கவும்.')}</p>}
         {operation === 'reminders' && contact && pending.length === 0 &&
           <p>{t('This customer has no outstanding bills.', 'இந்த வாடிக்கையாளருக்கு நிலுவை பில்கள் இல்லை.')}</p>}
@@ -159,8 +164,11 @@ export function Operations({ t, workspace }: { t: Copy; workspace: Workspace }) 
             target="_blank" rel="noreferrer" onClick={openWhatsApp}>{t('Open reminder in WhatsApp', 'நினைவூட்டலை வாட்ஸ்அப்பில் திற')}</a>
             : <p>{t('A saved opt-in is required to open this reminder in WhatsApp.', 'வாட்ஸ்அப்பில் திறக்க ஒப்புதலைப் பதிவு செய்ய வேண்டும்.')}</p>}
         </>}
-        {operation === 'announcements' && <AnnouncementQueue contacts={contacts} customerId={customerId}
-          network={workspace.network_name} t={t} onError={setError} />}
+        {operation === 'announcements' && (whatsappCampaignsEnabled ? <details>
+          <summary>{t('Send manually in WhatsApp', 'வாட்ஸ்அப்பில் கைமுறையாக அனுப்பு')}</summary>
+          <AnnouncementQueue contacts={contacts} customerId={customerId} network={workspace.network_name} t={t} onError={setError} />
+        </details> : <AnnouncementQueue contacts={contacts} customerId={customerId}
+          network={workspace.network_name} t={t} onError={setError} />)}
       </article>
       <article className="ledger-panel" hidden={operation !== 'dm-go'}>
         <h2>DM GO</h2>
