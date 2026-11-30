@@ -152,4 +152,36 @@ end;
 SQL
 } | db
 
+owner_sql "
+do \$\$
+declare
+  current_bill uuid;
+  totals record;
+begin
+  update public.customers set monthly_fee_paise = 25000 where id = '$customer';
+  insert into public.customers (customer_number, display_name, monthly_fee_paise)
+    values (2, 'Inactive customer', 20000), (3, 'Fee pending', null);
+  update public.customers set active = false where customer_number = 2;
+
+  if public.generate_current_month_bills() <> 1 or public.generate_current_month_bills() <> 0 then
+    raise exception 'Bulk generation did not skip ineligible customers or rerun safely';
+  end if;
+  select id into current_bill from public.monthly_bills
+    where customer_id = '$customer'
+      and billing_month = date_trunc('month', statement_timestamp() at time zone 'Asia/Kolkata')::date;
+  update public.customers set monthly_fee_paise = 30000 where id = '$customer';
+  perform public.generate_current_month_bills();
+  if (select amount_paise from public.bill_items where bill_id = current_bill) <> 25000 then
+    raise exception 'Bulk generation changed the original monthly fee';
+  end if;
+
+  select * into totals from public.collection_summary();
+  if totals.received_paise <> 16000 or totals.billed_paise <> 25000 or totals.allocated_paise <> 0
+    or totals.pending_paise <> 31000 or totals.active_customers <> 2 then
+    raise exception 'Collection summary does not reconcile';
+  end if;
+end;
+\$\$;
+"
+
 printf 'Billing integration tests passed\n'

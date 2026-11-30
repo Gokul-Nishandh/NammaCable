@@ -1,0 +1,292 @@
+import { useEffect, useRef, useState } from 'react'
+import type { FormEvent } from 'react'
+import { Button, Input } from '../components/ui'
+import { supabase } from '../lib/supabase'
+import type { Copy } from './workspace'
+
+type Customer = { id: string; customer_number: number; display_name: string; monthly_fee_paise: number | null; preferred_method: 'cash' | 'upi'; active: boolean }
+type Bill = { id: string; billing_month: string; total_paise: number; outstanding_paise: number; status: string }
+type Payment = { id: string; amount_paise: number; method: string; reference: string | null; receipts: { id: string; issued_at: string; network_name: string; customer_name: string } | null; payment_reversals: { reason: string } | null; payment_allocations: { bill_id: string; amount_paise: number }[] }
+
+export const businessMonth = () => new Intl.DateTimeFormat('sv-SE', {
+  year: 'numeric', month: '2-digit', timeZone: 'Asia/Kolkata',
+}).format(new Date())
+
+export const money = (paise: number) => new Intl.NumberFormat('en-IN', {
+  style: 'currency', currency: 'INR',
+}).format(paise / 100)
+
+function paise(value: string) {
+  if (!/^\d{1,7}(?:\.\d{1,2})?$/.test(value)) throw new Error('Enter an amount in rupees with up to two decimal places.')
+  const [rupees, fraction = ''] = value.split('.')
+  return Number(rupees) * 100 + Number(fraction.padEnd(2, '0'))
+}
+
+function fail(error: unknown) {
+  return typeof error === 'object' && error !== null && 'message' in error
+    ? String(error.message) : 'The request could not be completed.'
+}
+
+export function Collections({ t }: { t: Copy }) {
+  const [query, setQuery] = useState('')
+  const [customers, setCustomers] = useState<Customer[]>([])
+  const [selected, setSelected] = useState<Customer>()
+  const [editing, setEditing] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+  const [loadedQuery, setLoadedQuery] = useState<string>()
+  const [searchError, setSearchError] = useState('')
+  const [refresh, setRefresh] = useState(0)
+  const search = query.trim()
+
+  useEffect(() => {
+    const db = supabase!
+    let active = true
+    const timer = window.setTimeout(async () => {
+      let request = db.from('customers').select('id,customer_number,display_name,monthly_fee_paise,preferred_method,active')
+        .order('customer_number').limit(100)
+      if (/^\d+$/.test(search) && Number.isSafeInteger(Number(search))) request = request.eq('customer_number', Number(search))
+      else if (search) request = request.ilike('display_name', '%' + search.replace(/[\\%_]/g, '\\$&') + '%')
+      try {
+        const { data, error } = await request
+        if (error) throw error
+        if (active) { setCustomers(data as Customer[]); setSearchError('') }
+      } catch (error) {
+        if (active) { setCustomers([]); setSearchError(fail(error)) }
+      } finally {
+        if (active) setLoadedQuery(search)
+      }
+    }, 180)
+    return () => { active = false; window.clearTimeout(timer) }
+  }, [search, refresh])
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const fields = new FormData(event.currentTarget)
+    setBusy(true); setError(''); setMessage('')
+    try {
+      const fee = String(fields.get('fee') || '')
+      const changes = { display_name: String(fields.get('name')).trim(), monthly_fee_paise: fee ? paise(fee) : null,
+        preferred_method: String(fields.get('method')), active: fields.get('active') === 'on' }
+      const request = selected
+        ? supabase!.from('customers').update(changes).eq('id', selected.id)
+        : supabase!.from('customers').insert({
+            display_name: changes.display_name, monthly_fee_paise: changes.monthly_fee_paise,
+            preferred_method: changes.preferred_method, customer_number: Number(fields.get('number')),
+          })
+      const { data, error } = await request.select().single()
+      if (error) throw error
+      setSelected(data as Customer); setEditing(false); setRefresh((value) => value + 1)
+      setMessage(t('Customer saved.', 'வாடிக்கையாளர் சேமிக்கப்பட்டார்.'))
+    } catch (error) { setError(fail(error)) }
+    finally { setBusy(false) }
+  }
+
+  async function generate() {
+    setBusy(true); setError(''); setMessage('')
+    try {
+      const { data, error } = await supabase!.rpc('generate_current_month_bills')
+      if (error) throw error
+      setRefresh((value) => value + 1)
+      setMessage(t(`Bills created: ${data}`, `உருவாக்கப்பட்ட பில்கள்: ${data}`))
+    } catch (error) { setError(fail(error)) }
+    finally { setBusy(false) }
+  }
+
+  return <section className="ledger">
+    <h1>{t('Customers and collections', 'வாடிக்கையாளர்கள் மற்றும் வசூல்')}</h1>
+    <div className="settings-buttons">
+      <Button disabled={busy} onClick={() => { setSelected(undefined); setEditing(true) }}>{t('Add customer', 'வாடிக்கையாளரைச் சேர்')}</Button>
+      <Button className="secondary" disabled={busy} onClick={generate}>{t('Generate current month bills', 'இந்த மாத பில்களை உருவாக்கு')}</Button>
+    </div>
+    {message && <p role="status">{message}</p>}
+    {error && <p role="alert">{error}</p>}
+    <label className="ledger-label">{t('Search by name or exact customer number', 'பெயர் அல்லது வாடிக்கையாளர் எண்ணால் தேடவும்')}
+      <Input type="search" value={query} onChange={(event) => setQuery(event.target.value)} />
+    </label>
+    {loadedQuery !== search ? <p role="status">{t('Loading customers…', 'வாடிக்கையாளர்கள் ஏற்றப்படுகிறார்கள்…')}</p> :
+      searchError ? <p role="alert">{searchError} <Button onClick={() => setRefresh((value) => value + 1)}>{t('Retry', 'மீண்டும் முயலவும்')}</Button></p> :
+      customers.length ? <ul className="customer-list">{customers.map((customer) => <li key={customer.id}>
+        <span><strong>{customer.display_name}</strong> · #{customer.customer_number}{!customer.active && ' · ' + t('Inactive', 'செயலற்றவர்')}</span>
+        <Button className="secondary" disabled={busy} aria-pressed={selected?.id === customer.id} onClick={() => { setSelected(customer); setEditing(false) }}>{t('Open', 'திற')}</Button>
+      </li>)}</ul> : <p>{t('No customers found.', 'வாடிக்கையாளர்கள் இல்லை.')}</p>}
+    {customers.length === 100 && loadedQuery === search && <p>{t('Showing up to 100 results. Refine your search to find a specific customer.', '100 முடிவுகள் வரை காட்டப்படும். தேடலைச் சுருக்கவும்.')}</p>}
+
+    {editing && <form key={selected?.id ?? 'new'} className="form-stack ledger-panel" onSubmit={save}>
+      <h2>{selected ? t('Edit customer', 'வாடிக்கையாளரைத் திருத்து') : t('Add customer', 'வாடிக்கையாளரைச் சேர்')}</h2>
+      {!selected && <label>{t('Customer number', 'வாடிக்கையாளர் எண்')}<Input name="number" type="number" min="1" max="9007199254740991" required /></label>}
+      <label>{t('Name', 'பெயர்')}<Input name="name" defaultValue={selected?.display_name} required maxLength={160} /></label>
+      <label>{t('Monthly fee (₹)', 'மாதக் கட்டணம் (₹)')}<Input name="fee" inputMode="decimal" defaultValue={selected?.monthly_fee_paise ? selected.monthly_fee_paise / 100 : ''} /></label>
+      <MethodField initial={selected?.preferred_method ?? 'cash'} t={t} />
+      {selected && <label><span><input type="checkbox" name="active" defaultChecked={selected.active} /> {t('Active', 'செயலில்')}</span></label>}
+      <div className="settings-buttons"><Button type="submit" disabled={busy}>{t('Save customer', 'சேமி')}</Button><Button className="secondary" disabled={busy} onClick={() => setEditing(false)}>{t('Cancel', 'ரத்து செய்')}</Button></div>
+    </form>}
+    {selected && !editing && <CustomerLedger key={selected.id} customer={selected} refresh={refresh} onEdit={() => setEditing(true)} t={t} />}
+  </section>
+}
+
+function MethodField({ initial, t }: { initial: string; t: Copy }) {
+  return <label>{t('Payment method', 'பணம் செலுத்தும் முறை')}
+    <select className="input" name="method" defaultValue={initial}><option value="cash">{t('Cash', 'ரொக்கம்')}</option><option value="upi">UPI</option></select>
+  </label>
+}
+
+function CustomerLedger({ customer, refresh, onEdit, t }: { customer: Customer; refresh: number; onEdit: () => void; t: Copy }) {
+  const [bills, setBills] = useState<Bill[]>([])
+  const [payments, setPayments] = useState<Payment[]>([])
+  const [year, setYear] = useState(businessMonth().slice(0, 4))
+  const [receipt, setReceipt] = useState<string>()
+  const [loadError, setLoadError] = useState('')
+  const [actionError, setActionError] = useState('')
+  const [loaded, setLoaded] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [revision, setRevision] = useState(0)
+  const retry = useRef<{ payload: string; id: string } | null>(null)
+  const paymentForm = useRef<HTMLFormElement>(null)
+
+  function fillPayment(bill: Bill) {
+    const input = paymentForm.current?.elements.namedItem(bill.id)
+    if (input instanceof HTMLInputElement) {
+      input.value = (bill.outstanding_paise / 100).toFixed(2)
+      input.focus()
+    }
+  }
+
+  function requestId(payload: object) {
+    const serialized = JSON.stringify(payload)
+    if (retry.current?.payload !== serialized) retry.current = { payload: serialized, id: crypto.randomUUID() }
+    return retry.current.id
+  }
+
+  useEffect(() => {
+    const db = supabase!
+    let active = true
+    void (async () => {
+      try {
+        const [billRows, paymentRows] = await Promise.all([
+          db.from('billing_balances').select('id,billing_month,total_paise,outstanding_paise,status').eq('customer_id', customer.id).order('billing_month'),
+          db.from('payments').select('id,amount_paise,method,reference,receipts(id,issued_at,network_name,customer_name),payment_reversals(reason),payment_allocations(bill_id,amount_paise)').eq('customer_id', customer.id).order('recorded_at', { ascending: false }).limit(100),
+        ])
+        const error = billRows.error ?? paymentRows.error
+        if (error) throw error
+        if (active) {
+          setBills(billRows.data as Bill[])
+          setPayments((paymentRows.data ?? []) as unknown as Payment[])
+          setLoadError('')
+        }
+      } catch (error) { if (active) setLoadError(fail(error)) }
+      finally { if (active) setLoaded(true) }
+    })()
+    return () => { active = false }
+  }, [customer.id, refresh, revision])
+
+  async function submit(event: FormEvent<HTMLFormElement>, action: (fields: FormData) => Promise<void>) {
+    event.preventDefault()
+    const form = event.currentTarget
+    setBusy(true); setActionError('')
+    try {
+      await action(new FormData(form))
+      retry.current = null
+      form.reset()
+      setRevision((value) => value + 1)
+    } catch (error) { setActionError(fail(error)) }
+    finally { setBusy(false) }
+  }
+
+  const outstanding = bills.filter((bill) => bill.outstanding_paise > 0)
+  const visibleBills = bills.filter((bill) => bill.billing_month.startsWith(year))
+  const activeReceipt = payments.find((payment) => payment.receipts?.id === receipt)
+  const locale = t('en-IN', 'ta-IN')
+  const monthLabel = (date: string) => new Intl.DateTimeFormat(locale, { month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }).format(new Date(date))
+  const statuses: Record<string, string> = { paid: t('Paid', 'செலுத்தப்பட்டது'), partial: t('Partial', 'பகுதி'), unpaid: t('Unpaid', 'செலுத்தப்படவில்லை') }
+  return <div className="ledger">
+    <div className="ledger-heading"><h2>{customer.display_name} · #{customer.customer_number}</h2><Button className="secondary" disabled={busy} onClick={onEdit}>{t('Edit customer', 'திருத்து')}</Button></div>
+    {!loaded && <p role="status">{t('Loading ledger…', 'கணக்கேடு ஏற்றப்படுகிறது…')}</p>}
+    {loadError && <p role="alert">{loadError} <Button onClick={() => setRevision((value) => value + 1)}>{t('Retry', 'மீண்டும் முயலவும்')}</Button></p>}
+    {actionError && <p role="alert">{actionError}</p>}
+    {loaded && !loadError && <>
+      <section className="ledger-panel">
+        <div className="ledger-heading"><h2>{t('Monthly bills', 'மாத பில்கள்')}</h2>
+          <label>{t('Year', 'ஆண்டு')} <select className="input" value={year} onChange={(event) => setYear(event.target.value)}>
+            {[...new Set([businessMonth().slice(0, 4), ...bills.map((bill) => bill.billing_month.slice(0, 4))])].sort().reverse().map((item) => <option key={item}>{item}</option>)}
+          </select></label>
+        </div>
+        <ul className="billing-months">{Array.from({ length: 12 }, (_, index) => {
+          const date = year + '-' + String(index + 1).padStart(2, '0') + '-01'
+          const bill = visibleBills.find((item) => item.billing_month === date)
+          return <li key={date}><strong>{monthLabel(date)}</strong><span>{bill ? statuses[bill.status] : t('Unbilled', 'பில் இல்லை')}</span>
+            {bill && <span>{money(bill.outstanding_paise)} {t('due', 'நிலுவை')} / {money(bill.total_paise)}</span>}
+            {bill && bill.outstanding_paise > 0 && <Button className="secondary" disabled={busy} onClick={() => fillPayment(bill)}>{t('Pay balance', 'நிலுவையைச் செலுத்து')}</Button>}</li>
+        })}</ul>
+      </section>
+      <form className="form-stack ledger-panel" onSubmit={(event) => submit(event, async (fields) => {
+        const month = String(fields.get('month'))
+        const { error } = await supabase!.rpc('create_monthly_bill', {
+          p_customer_id: customer.id, p_billing_month: month + '-01',
+          p_items: [{ description: String(fields.get('description')).trim(), amount_paise: paise(String(fields.get('amount'))) }],
+        })
+        if (error) throw error
+        setYear(month.slice(0, 4))
+      })}>
+        <h2>{t('Create a bill', 'பில் உருவாக்கு')}</h2>
+        <label>{t('Billing month', 'பில்லிங் மாதம்')}<Input name="month" type="month" defaultValue={businessMonth()} max={businessMonth()} required /></label>
+        <label>{t('Description', 'விவரம்')}<Input name="description" defaultValue={t('Monthly cable service', 'மாதாந்திர கேபிள் சேவை')} maxLength={160} required /></label>
+        <label>{t('Amount (₹)', 'தொகை (₹)')}<Input name="amount" inputMode="decimal" defaultValue={customer.monthly_fee_paise ? customer.monthly_fee_paise / 100 : ''} required /></label>
+        <Button type="submit" disabled={busy}>{t('Create bill', 'பில் உருவாக்கு')}</Button>
+      </form>
+      {outstanding.length > 0 && <form ref={paymentForm} className="form-stack ledger-panel" onSubmit={(event) => submit(event, async (fields) => {
+        const entries = outstanding.flatMap((bill) => {
+          const value = String(fields.get(bill.id) || '')
+          return value ? [[bill.id, paise(value)] as const] : []
+        })
+        if (!entries.length) throw new Error(t('Enter an amount for at least one bill.', 'குறைந்தது ஒரு பில்லுக்குத் தொகையை உள்ளிடவும்.'))
+        const payload = { p_customer_id: customer.id, p_method: String(fields.get('method')),
+          p_amount_paise: entries.reduce((total, [, amount]) => total + amount, 0), p_allocations: Object.fromEntries(entries),
+          p_reference: String(fields.get('reference')).trim() || null, p_notes: String(fields.get('notes')).trim() || null }
+        const { data, error } = await supabase!.rpc('record_payment', { ...payload, p_request_id: requestId(payload) })
+        if (error) throw error
+        setReceipt(data as string)
+      })}>
+        <h2>{t('Record payment', 'பணம் பெற்றதைப் பதிவு செய்')}</h2>
+        <p>{t('Enter the amount received for each bill being paid.', 'செலுத்தப்படும் ஒவ்வொரு பில்லுக்கும் பெற்ற தொகையை உள்ளிடவும்.')}</p>
+        {outstanding.map((bill) => <label key={bill.id}>{monthLabel(bill.billing_month)} · {money(bill.outstanding_paise)} {t('due', 'நிலுவை')}
+          <Input name={bill.id} type="number" min="0.01" max={bill.outstanding_paise / 100} step="0.01" inputMode="decimal" />
+        </label>)}
+        <MethodField initial={customer.preferred_method} t={t} />
+        <label>{t('Transaction reference', 'பரிவர்த்தனை குறிப்பு')}<Input name="reference" maxLength={160} /></label>
+        <label>{t('Notes', 'குறிப்புகள்')}<Input name="notes" maxLength={500} /></label>
+        <Button type="submit" disabled={busy}>{t('Record payment', 'பதிவு செய்')}</Button>
+      </form>}
+      <section className="ledger-panel">
+        <h2>{t('Recent receipts', 'சமீபத்திய ரசீதுகள்')}</h2>
+        {!payments.length && <p>{t('No payments recorded.', 'பணம் பெற்ற பதிவு இல்லை.')}</p>}
+        <ul className="customer-list">{payments.map((payment) => <li key={payment.id}>
+          <span>{money(payment.amount_paise)} · {payment.method === 'cash' ? t('Cash', 'ரொக்கம்') : 'UPI'}{payment.payment_reversals && ' · ' + t('Reversed', 'திரும்பப் பெறப்பட்டது')}</span>
+          {payment.receipts && <Button className="secondary" disabled={busy} onClick={() => setReceipt(payment.receipts?.id)}>{t('View receipt', 'ரசீதைப் பார்')}</Button>}
+        </li>)}</ul>
+        {activeReceipt?.receipts && <div className="ledger ledger-receipt">
+          <h3>{activeReceipt.receipts.network_name} · {t('Receipt', 'ரசீது')}</h3>
+          <p>{activeReceipt.receipts.customer_name} · {new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' }).format(new Date(activeReceipt.receipts.issued_at))}</p>
+          <p className="receipt-id">{activeReceipt.receipts.id}</p>
+          <strong>{money(activeReceipt.amount_paise)} · {activeReceipt.method === 'cash' ? t('Cash', 'ரொக்கம்') : 'UPI'}</strong>
+          {activeReceipt.reference && <p>{activeReceipt.reference}</p>}
+          <ul>{activeReceipt.payment_allocations.map((allocation) => {
+            const bill = bills.find((item) => item.id === allocation.bill_id)
+            return <li key={allocation.bill_id}>{bill && monthLabel(bill.billing_month)} · {money(allocation.amount_paise)}</li>
+          })}</ul>
+          {activeReceipt.payment_reversals ? <p>{t('Reversed', 'திரும்பப் பெறப்பட்டது')} · {activeReceipt.payment_reversals.reason}</p> :
+            <form key={activeReceipt.id} className="form-stack" onSubmit={(event) => submit(event, async (fields) => {
+              const payload = { p_payment_id: activeReceipt.id, p_reason: String(fields.get('reason')).trim() }
+              const { error } = await supabase!.rpc('reverse_payment', { ...payload, p_request_id: requestId(payload) })
+              if (error) throw error
+            })}>
+              <label>{t('Reversal reason', 'திரும்பப் பெறுவதற்கான காரணம்')}<Input name="reason" required maxLength={500} /></label>
+              <label><span><input type="checkbox" required /> {t('Restore the balance on every bill paid by this receipt', 'இந்த ரசீதின் பில்கள் அனைத்தின் நிலுவையையும் மீட்டமை')}</span></label>
+              <Button className="secondary" type="submit" disabled={busy}>{t('Reverse payment', 'பதிவைத் திரும்பப் பெறு')}</Button>
+            </form>}
+        </div>}
+      </section>
+    </>}
+  </div>
+}

@@ -1,4 +1,7 @@
 import { Bell, CircleDollarSign, Megaphone, Search, Tv, Users, Wallet } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { supabase } from '../lib/supabase'
+import { money } from './Collections'
 import { Link, useSearchParams } from 'react-router'
 import { Input } from '../components/ui'
 import type { Copy, Workspace } from './workspace'
@@ -11,18 +14,32 @@ const actions = [
 ]
 
 export function Dashboard({ workspace, preview, t }: { workspace: Workspace; preview: boolean; t: Copy }) {
+  const [summary, setSummary] = useState<{ received_paise: number; billed_paise: number; allocated_paise: number; pending_paise: number; active_customers: number }>()
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    if (preview || !supabase) return
+    let active = true
+    void supabase.rpc('collection_summary').single().then(({ data, error }) => {
+      if (!active) return
+      if (error || !data) setFailed(true)
+      else setSummary(data as typeof summary)
+    })
+    return () => { active = false }
+  }, [preview])
+  const progress = preview ? 19 : summary?.billed_paise ? Math.round(summary.allocated_paise / summary.billed_paise * 100) : 0
   const month = new Intl.DateTimeFormat(t('en-IN', 'ta-IN'), { month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' }).format(new Date())
   return (
     <div className="dashboard">
       <header className="greeting"><div><h1>{t('Welcome', 'வரவேற்கிறோம்')}, {workspace.operator_name}!</h1><p>{workspace.network_name} · {month}</p></div><span className="avatar">{Array.from(workspace.operator_name)[0]}</span></header>
       <article className="collection-card">
-        <div><p>{t('This month’s collection', 'இந்த மாத வசூல்')}</p><strong>{preview ? '₹200' : '₹0'}</strong></div>
-        <div className="collection-meta"><span>{preview ? '₹1,050' : '₹0'} {t('expected', 'எதிர்பார்ப்பு')}</span><strong>{preview ? '19%' : '0%'}</strong></div>
-        <progress value={preview ? 19 : 0} max={100} aria-label={t('Monthly collection progress', 'மாத வசூல் நிலை')} />
+        <div><p>{t('This month’s collection', 'இந்த மாத வசூல்')}</p><strong>{preview ? '₹200' : summary ? money(summary.received_paise) : '—'}</strong></div>
+        <div className="collection-meta"><span>{preview ? '₹1,050' : summary ? money(summary.billed_paise) : '—'} {t('billed this month', 'இந்த மாத பில் தொகை')}</span><strong>{summary || preview ? progress + '% ' + t('allocated', 'ஒதுக்கப்பட்டது') : '—'}</strong></div>
+        <progress value={progress} max={100} aria-label={t('Monthly collection progress', 'மாத வசூல் நிலை')} />
       </article>
+      {failed && <p role="alert">{t('Collection totals are unavailable. Reload to try again.', 'வசூல் மொத்தம் கிடைக்கவில்லை. மீண்டும் ஏற்றவும்.')}</p>}
       <div className="metrics">
-        <article><span className="action-icon"><Users size={20} /></span><strong>{preview ? '4' : '0'}</strong><p>{t('Total customers', 'மொத்த வாடிக்கையாளர்கள்')}</p></article>
-        <article><span className="action-icon"><Wallet size={20} /></span><strong>{preview ? '₹1,800' : '₹0'}</strong><p>{t('Total pending', 'மொத்த நிலுவை')}</p></article>
+        <article><span className="action-icon"><Users size={20} /></span><strong>{preview ? '4' : summary?.active_customers ?? '—'}</strong><p>{t('Active customers', 'செயலில் உள்ள வாடிக்கையாளர்கள்')}</p></article>
+        <article><span className="action-icon"><Wallet size={20} /></span><strong>{preview ? '₹1,800' : summary ? money(summary.pending_paise) : '—'}</strong><p>{t('Total pending', 'மொத்த நிலுவை')}</p></article>
       </div>
       <div><h2>{t('Quick actions', 'விரைவு செயல்கள்')}</h2>
         <div className="quick-actions">

@@ -8,6 +8,7 @@ import { supabase } from '../lib/supabase'
 import { Button } from '../components/ui'
 import { AccessForm, passkeysEnabled } from './AccessForm'
 import { CustomersPreview, Dashboard } from './Dashboard'
+import { Collections } from './Collections'
 import { WorkspaceForm } from './WorkspaceForm'
 import { initialWorkspace, type Copy, type Language, type Workspace } from './workspace'
 
@@ -151,7 +152,7 @@ export function App() {
         {preview && <p className="preview-note">{t('Phone preview · Sample data', 'கைபேசி முன்னோட்டம் · மாதிரித் தரவு')}</p>}
         <Routes>
           <Route path="/" element={<Dashboard workspace={profile} t={t} preview={preview} />} />
-          <Route path="/customers" element={<CustomersPreview preview={preview} t={t} />} />
+          <Route path="/customers" element={preview ? <CustomersPreview preview t={t} /> : <Collections t={t} />} />
           <Route path="/operations" element={<section><h1>{messages.operations}</h1><div className="operation-list">
             <article id="reminders"><h2>{t('Payment reminders', 'கட்டண நினைவூட்டல்கள்')}</h2><p>{t('Scheduled for Phase 5.', 'ஐந்தாம் கட்டத்தில் கிடைக்கும்.')}</p></article>
             <article id="announcements"><h2>{t('Announcements', 'அறிவிப்புகள்')}</h2><p>{t('Scheduled for Phase 5.', 'ஐந்தாம் கட்டத்தில் கிடைக்கும்.')}</p></article>

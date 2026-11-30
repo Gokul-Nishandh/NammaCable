@@ -26,12 +26,14 @@ async function checkHosted() {
   if (settings.disable_signup !== true) authIssues.push('Turn off Allow new users to sign up.')
   if (authIssues.length) throw new Error(`In Supabase Authentication → Sign In / Providers: ${authIssues.join(' ')}`)
 
-  const workspace = await fetch(new URL('/rest/v1/owner_workspaces?select=owner_id&limit=0', project), options)
-  const result = await workspace.json()
-  if (![401, 403].includes(workspace.status) || result.code !== '42501') {
-    throw new Error(`Workspace access returned HTTP ${workspace.status}. Apply the owner workspace migration and verify anonymous access is denied.`)
+  for (const relation of ['owner_workspaces', 'customers', 'billing_balances', 'collection_entries', 'receipts']) {
+    const response = await fetch(new URL(`/rest/v1/${relation}?select=owner_id&limit=0`, project), options)
+    const result = await response.json()
+    if (![401, 403].includes(response.status) || result.code !== '42501') {
+      throw new Error(`${relation} returned HTTP ${response.status}. Apply the repository migrations and verify anonymous access is denied.`)
+    }
   }
-  console.log('Hosted Supabase responds, email sign-in is enabled, sign-ups are disabled, and anonymous workspace access is denied.')
+  console.log('Hosted Supabase responds, email sign-in is enabled, sign-ups are disabled, and anonymous ledger access is denied.')
 }
 
 checkHosted().catch((error) => {
