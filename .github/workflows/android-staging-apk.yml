@@ -1,0 +1,60 @@
+name: NammaCable staging APK
+on:
+  push:
+    branches:
+      - android-staging-apk
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      VITE_SUPABASE_URL: https://senctluuyiahcrxnuzbr.supabase.co
+      VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable__U0aXzW0AO5GaHTATvXFeg_as2XEcbx
+      VITE_OWNER_EMAIL: staging-owner@example.invalid
+      VITE_ENABLE_PASSKEYS: 'false'
+      VITE_ENABLE_WHATSAPP_CAMPAIGNS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+          log-accepted-android-sdk-licenses: false
+      - run: npm ci
+      - run: npm run android:sync
+      - name: Build staging debug APK
+        working-directory: android
+        run: bash ./gradlew --no-daemon assembleDebug
+      - name: Verify and name APK
+        run: |
+          set -euo pipefail
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
+          python - "$apk" <<'PY'
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as apk:
+              paths = [p for p in apk.namelist() if p.startswith('assets/public/assets/index-') and p.endswith('.js')]
+              assert paths, 'Packaged frontend missing'
+              code = b''.join(apk.read(p) for p in paths)
+              assert b'senctluuyiahcrxnuzbr.supabase.co' in code, 'Staging Supabase missing'
+              assert b'ljhkngyitsfatahlujsv.supabase.co' not in code, 'Production Supabase present'
+          PY
+          cp "$apk" NammaCable-Staging.apk
+          sha256sum NammaCable-Staging.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NammaCable-Staging-APK
+          path: NammaCable-Staging.apk
+          if-no-files-found: error
+          retention-days: 14

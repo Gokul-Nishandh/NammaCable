@@ -1,0 +1,4 @@
+body { margin: 0; background: #faf7f0; color: #473522; font: 1rem/1.65 system-ui, sans-serif; }
+main { width: min(40rem, calc(100% - 2.5rem)); margin: 3rem auto; }
+.brand-name { font-weight: 750; }
+a { color: #785018; }

@@ -1,4 +1,9 @@
-﻿import { useEffect, useState } from 'react'
+import { AccountDeletion } from './AccountDeletion'
+import { NativeLifecycle } from './NativeLifecycle'
+import { Communication, whatsappCampaignsEnabled } from './Communication'
+import { PreviewOperations } from './PreviewOperations'
+import { BillingAutomation } from './BillingAutomation'
+﻿import { useCallback, useEffect, useState } from 'react'
 import { ChartColumn, House, Radio, Settings, Users, Fingerprint } from 'lucide-react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router'
 import type { Session } from '@supabase/supabase-js'
@@ -22,6 +27,13 @@ const navigation = [
   { path: '/settings', label: 'settings', icon: Settings },
 ] as const
 const themes = ['system', 'light', 'dark'] as const
+const palettes = [
+  ['amber', 'Amber', 'அம்பர்'],
+  ['ocean', 'Ocean', 'கடல் நீலம்'],
+  ['forest', 'Forest', 'காட்டுப் பச்சை'],
+  ['plum', 'Plum', 'ஊதா'],
+  ['slate', 'Slate', 'சாம்பல் நீலம்'],
+] as const
 type Theme = (typeof themes)[number]
 const preview = !supabase
 
@@ -32,13 +44,34 @@ function previewWorkspace(): Workspace | null {
 
 export function App() {
   const [language, setLanguage] = useState<Language>(() => localStorage.getItem('language') === 'ta' ? 'ta' : 'en')
+  const [recovery, setRecovery] = useState(() => !preview && new URLSearchParams(location.search).has('recovery'))
+  const startRecovery = useCallback(() => setRecovery(true), [])
+  return <>
+    <NativeLifecycle t={(en, ta) => language === 'ta' ? ta : en} onRecovery={startRecovery} />
+    <AppWorkspace language={language} setLanguage={setLanguage} recovery={recovery} setRecovery={setRecovery} />
+  </>
+}
+
+function AppWorkspace({ language, setLanguage, recovery, setRecovery }: {
+  language: Language
+  setLanguage: (language: Language) => void
+  recovery: boolean
+  setRecovery: (recovery: boolean) => void
+}) {
+  const [palette, setPalette] = useState(() => {
+    const saved = localStorage.getItem('nammacable.palette')
+    return palettes.find(([id]) => id === saved)?.[0] ?? 'amber'
+  })
+  useEffect(() => {
+    document.documentElement.dataset.palette = palette
+    localStorage.setItem('nammacable.palette', palette)
+  }, [palette])
   const [theme, setTheme] = useState<Theme>(() => {
     const saved = localStorage.getItem('theme')
     return saved === 'light' || saved === 'dark' ? saved : 'system'
   })
   const [session, setSession] = useState<Session | null | undefined>(supabase ? undefined : null)
   const [previewAccess, setPreviewAccess] = useState(() => sessionStorage.getItem('nammacable.preview.access') === '1')
-  const [recovery, setRecovery] = useState(() => !preview && new URLSearchParams(location.search).has('recovery'))
   const [workspace, setWorkspace] = useState<Workspace | null>(null)
   const [loadingWorkspace, setLoadingWorkspace] = useState(!preview)
   const [loadError, setLoadError] = useState(false)
@@ -154,13 +187,20 @@ export function App() {
         {preview && <p className="preview-note">{t('Phone preview · Sample data', 'கைபேசி முன்னோட்டம் · மாதிரித் தரவு')}</p>}
         <Routes>
           <Route path="/" element={<Dashboard workspace={profile} t={t} preview={preview} />} />
-          <Route path="/customers" element={preview ? <CustomersPreview preview t={t} /> : <Collections t={t} />} />
-          <Route path="/operations" element={preview ? <section><h1>{messages.operations}</h1><p>{t('Connect Supabase to use operations.', 'செயல்பாடுகளைப் பயன்படுத்த Supabase இணைக்கவும்.')}</p></section> : <Operations t={t} workspace={profile} />} />
+          <Route path="/customers" element={preview ? <CustomersPreview t={t} /> : <Collections t={t} />} />
+          <Route path="/operations" element={preview ? <PreviewOperations t={t} /> : <Operations t={t} workspace={profile} />} />
+          {!preview && whatsappCampaignsEnabled && <Route path="/communication" element={<Communication t={t} />} />}
           <Route path="/reports" element={preview ? <section><h1>{messages.reports}</h1><p>{t('Connect Supabase to view live reports.', 'அறிக்கைகளைப் பார்க்க Supabase இணைக்கவும்.')}</p></section> : <Reports t={t} />} />
           <Route path="/settings" element={<section className="settings-panel">
             <h1>{messages.settings}</h1>{preferences}
+            <label>{t('Colour theme', 'வண்ணத் தீம்')} <select value={palette} onChange={(event) => {
+              const next = palettes.find(([id]) => id === event.target.value)
+              if (next) setPalette(next[0])
+            }}>{palettes.map(([id, en, ta]) => <option key={id} value={id}>{t(en, ta)}</option>)}</select></label>
             <h2>{t('Business profile', 'வணிக விவரங்கள்')}</h2>
             <WorkspaceForm initial={profile} t={t} save={save} />
+            <BillingAutomation t={t} />
+            {!preview && <AccountDeletion t={t} />}
             <div className="settings-buttons">
               {supabase && passkeysEnabled && window.PublicKeyCredential && <Button disabled={registering} className="secondary" onClick={async () => {
                 setRegistering(true)

@@ -10,3 +10,8 @@ supabase/.branches/
 /outputs/nammacable-site.tar.gz
 test-results/
 playwright-report/
+
+*.jks
+*.keystore
+*.p12
+android/key.properties

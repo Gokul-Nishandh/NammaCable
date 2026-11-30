@@ -1,0 +1,34 @@
+name: Android build check
+on:
+  pull_request:
+  push:
+    branches:
+      - phase-5-whatsapp-android-release
+
+permissions:
+  contents: read
+
+jobs:
+  debug:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+          log-accepted-android-sdk-licenses: false
+      - run: npm ci
+      - run: npm run build
+      - run: npx cap sync android
+      - working-directory: android
+        run: bash ./gradlew --no-daemon assembleDebug
+      - name: Check APK ZIP alignment
+        run: '"$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 android/app/build/outputs/apk/debug/app-debug.apk'

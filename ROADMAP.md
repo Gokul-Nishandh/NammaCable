@@ -83,3 +83,17 @@ The blueprint targets 45 development days. Day 23 is the first end-to-end collec
 
 - **V1.1, 10–15 additional development days as a planning estimate** — Barcode scanning, Tamil voice search, offline collection sync with retry deduplication and conflict handling, expenses, profit reports, UPI statement matching and scheduled reminder improvements.
 - **V2** — Authorized DM GO API operations and recharge approval, employee roles, route optimization, customer self-service, payment gateway integration and multiple operator businesses in production.
+
+## Phase 4 implementation status
+
+- Implemented for review: Ocean Graphite, bilingual billing settings, billing runs, effective-dated fee and activation history, private job leases with bounded retries and an uncertain terminal state, and DM GO portal settings and manual activity history.
+- Added for review: campaign drafts, previews and cancellation, transactional delivery jobs, budget reservation, scheduled reminder selection, signed webhook ingestion and a bilingual Communication Centre.
+- Pending production gates: verify Meta templates and account credentials, run the isolated provider pilot, register the scheduler, and publish the checked build.
+- Release gates: verified hosted baseline migrations and backup, hosted owner smoke test, and an isolated provider pilot before any live automation.
+
+## Phase 5 Android and messaging release
+
+- Integrate the live customer groups, reports, dashboard and themes with the WhatsApp automation branch.
+- Validate official Meta templates, consent and end-to-end delivery on a staging sender before live activation.
+- Build and test the Capacitor Android package, complete account and privacy review, and verify signed artifacts and physical-device behaviour.
+- Run the applicable Play testing track and submit only after release gates pass.

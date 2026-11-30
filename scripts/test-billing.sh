@@ -41,14 +41,15 @@ retry_bill=$(owner_sql "select public.create_monthly_bill('$customer', '2024-12-
 first_payment="select public.record_payment('$customer', '$request', 6000, 'upi',
   jsonb_build_object('$bill', 6000), 'UPI123');"
 
-# Hold the first write open. Both other clients must reach the customer lock
-# before the first transaction can commit.
-mkfifo "$scratch/transaction"
-db < "$scratch/transaction" > "$scratch/first" &
+# Keep the first transaction open while both competing clients reach the lock.
+# A SQL file works with native Windows psql as well as Unix psql.
+{
+  as_owner "$owner"
+  printf '%s\n' "set application_name = 'nammacable_billing_first';" "begin;" "$first_payment"
+  printf '%s\n' "do \$\$ begin perform pg_sleep(8); end; \$\$;" "commit;"
+} > "$scratch/transaction.sql"
+db -f "$scratch/transaction.sql" > "$scratch/first" &
 first_pid=$!
-exec 3>"$scratch/transaction"
-as_owner "$owner" >&3
-printf '%s\n' "set application_name = 'nammacable_billing_first';" "begin;" "$first_payment" >&3
 
 wait_for_count() {
   local query=$1 expected=$2
@@ -61,18 +62,16 @@ wait_for_count() {
 }
 
 wait_for_count "select count(*) from pg_stat_activity where application_name = 'nammacable_billing_first'
-  and state = 'idle in transaction'" 1
+  and wait_event = 'PgSleep'" 1
 
-owner_sql "set application_name = 'nammacable_billing_retry'; $first_payment" > "$scratch/retry" 3>&- &
+owner_sql "set application_name = 'nammacable_billing_retry'; $first_payment" > "$scratch/retry" &
 retry_pid=$!
 owner_sql "set application_name = 'nammacable_billing_competing';
-  select public.record_payment('$customer', '$second', 6000, 'cash', jsonb_build_object('$bill', 6000));"   > "$scratch/competing" 2> "$scratch/competing-error" 3>&- &
+  select public.record_payment('$customer', '$second', 6000, 'cash', jsonb_build_object('$bill', 6000));"   > "$scratch/competing" 2> "$scratch/competing-error" &
 competing_pid=$!
 
 wait_for_count "select count(*) from pg_stat_activity
   where application_name in ('nammacable_billing_retry', 'nammacable_billing_competing') and wait_event_type = 'Lock'" 2
-printf '%s\n' 'commit;' >&3
-exec 3>&-
 wait "$first_pid"
 wait "$retry_pid"
 if wait "$competing_pid"; then

@@ -1,10 +1,11 @@
+import { androidRecoveryUrl, nativeAndroid } from '../lib/platform'
 import { Fingerprint, Radio } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Button, Input } from '../components/ui'
 import { supabase } from '../lib/supabase'
 import type { Copy } from './workspace'
 
-export const passkeysEnabled = import.meta.env.VITE_ENABLE_PASSKEYS === 'true'
+export const passkeysEnabled = !nativeAndroid && import.meta.env.VITE_ENABLE_PASSKEYS === 'true'
 
 export function AccessForm({ t, recovery, finishRecovery, enterPreview, preferences }: {
   t: Copy; recovery: boolean; finishRecovery: () => void; enterPreview: () => void; preferences: React.ReactNode
@@ -27,7 +28,7 @@ export function AccessForm({ t, recovery, finishRecovery, enterPreview, preferen
 
     void run(async () => {
       if (!supabase) {
-        if (username !== 'gokul' || password !== 'admin') throw new Error('Invalid preview login')
+        if (!import.meta.env.DEV || username !== 'admin' || password !== 'admin@123') throw new Error('Invalid preview login')
         enterPreview()
         return
       }
@@ -37,12 +38,12 @@ export function AccessForm({ t, recovery, finishRecovery, enterPreview, preferen
         finishRecovery()
       } else if (reset) {
         const { error } = await supabase.auth.resetPasswordForEmail(String(fields.get('email')).trim(), {
-          redirectTo: `${location.origin}/?recovery=1`,
+          redirectTo: nativeAndroid ? androidRecoveryUrl : `${location.origin}/?recovery=1`,
         })
         if (error) throw error
         setStatus(t('If an account exists, a reset link will be sent.', 'கணக்கு இருந்தால் கடவுச்சொல் மீட்பு இணைப்பு அனுப்பப்படும்.'))
       } else {
-        const email = username === 'gokul' ? import.meta.env.VITE_OWNER_EMAIL : ''
+        const email = username === 'gokul' ? import.meta.env.VITE_OWNER_EMAIL : username.includes('@') ? username : ''
         if (!email) throw new Error('Invalid login')
         const { error } = await supabase.auth.signInWithPassword({ email, password })
         if (error) throw error
@@ -65,7 +66,7 @@ export function AccessForm({ t, recovery, finishRecovery, enterPreview, preferen
           {reset && !recovery
             ? <label>{t('Recovery email', 'மீட்பு மின்னஞ்சல்')}<Input name="email" type="email" autoComplete="email" required /></label>
             : <>
-                {!recovery && <label>{t('Username', 'பயனர் பெயர்')}<Input name="username" autoComplete="username" autoCapitalize="none" required /></label>}
+                {!recovery && <label>{t('Username or email', 'பயனர் பெயர் அல்லது மின்னஞ்சல்')}<Input name="username" autoComplete="username" autoCapitalize="none" required /></label>}
                 <label>{t('Password', 'கடவுச்சொல்')}<Input type="password" name="password" autoComplete={recovery ? 'new-password' : 'current-password'} minLength={recovery ? 8 : undefined} required /></label>
               </>}
           <Button type="submit" disabled={busy}>{recovery ? t('Save password', 'கடவுச்சொல்லைச் சேமி') : reset ? t('Send reset link', 'மீட்பு இணைப்பை அனுப்பு') : t('Sign in', 'உள்நுழை')}</Button>

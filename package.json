@@ -13,9 +13,22 @@
     "build": "npm run typecheck && vite build",
     "check:hosted": "node scripts/check-hosted.mjs",
     "build:hosted": "npm run check:hosted && npm run typecheck && vite build --mode hosted",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "android:sync": "npm run build:hosted && cap sync android",
+    "android:open": "cap open android"
   },
   "dependencies": {
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/browser": "^8.0.5",
+    "@capacitor/clipboard": "^8.0.1",
+    "@capacitor/core": "^8.6.3",
+    "@capacitor/filesystem": "^8.1.6",
+    "@capacitor/keyboard": "^8.0.6",
+    "@capacitor/network": "^8.0.1",
+    "@capacitor/share": "^8.0.3",
+    "@capacitor/splash-screen": "^8.0.2",
+    "@capacitor/status-bar": "^8.0.4",
     "@supabase/supabase-js": "^2.100.0",
     "clsx": "^2.1.1",
     "lucide-react": "^0.468.0",
@@ -26,6 +39,7 @@
     "tailwind-merge": "^3.7.1"
   },
   "devDependencies": {
+    "@capacitor/cli": "^8.6.3",
     "@playwright/test": "^1.65.1",
     "@tailwindcss/vite": "^4.1.0",
     "@types/node": "^22.20.7",
