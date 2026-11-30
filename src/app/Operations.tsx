@@ -34,7 +34,8 @@ export function Operations({ t, workspace }: { t: Copy; workspace: Workspace }) 
   const [bills, setBills] = useState<Bill[]>([])
   const [cases, setCases] = useState<ServiceCase[]>([])
   const [kind, setKind] = useState('complaint')
-  const [customerId, setCustomerId] = useState('')
+  const { hash, search } = useLocation()
+  const [customerId, setCustomerId] = useState(() => new URLSearchParams(search).get('customer') ?? '')
   const [notice, setNotice] = useState('')
   const [group, setGroup] = useState('')
   const [visit, setVisit] = useState(0)
@@ -46,7 +47,6 @@ export function Operations({ t, workspace }: { t: Copy; workspace: Workspace }) 
   const [error, setError] = useState('')
   const [loadError, setLoadError] = useState('')
   const [loadToast, setLoadToast] = useState('')
-  const { hash } = useLocation()
   const navigate = useNavigate()
   const [savedGroups, setSavedGroups] = useState<string[]>([])
   const operation = operationChoices(t).find(([key]) => '#' + key === hash)?.[0]
@@ -97,7 +97,9 @@ export function Operations({ t, workspace }: { t: Copy; workspace: Workspace }) 
     ? `வணக்கம் ${selected?.display_name}, உங்கள் கேபிள் கட்டண நிலுவை:\n`
     : `Hello ${selected?.display_name}, your cable balance is due:\n`
   const signature = '\n\n' + workspace.network_name
-  const reminderText = reminder + pending.map((bill) => bill.billing_month.slice(0, 7) + ' · ' + money(bill.outstanding_paise)).join('\n')
+  const reminderText = reminder + pending.map((bill) => new Intl.DateTimeFormat(contact?.messaging_locale === 'ta' ? 'ta-IN' : 'en-IN', {
+    month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata',
+  }).format(new Date(bill.billing_month)) + ' · ' + money(bill.outstanding_paise)).join('\n')
     + '\n' + (contact?.messaging_locale === 'ta' ? 'மொத்தம் ' : 'Total ') + money(pending.reduce((sum, bill) => sum + bill.outstanding_paise, 0)) + signature
   const whatsapp = (text: string) => 'https://wa.me/' + contact?.phone_e164.slice(1) + '?text=' + encodeURIComponent(text)
   function openWhatsApp(event: React.MouseEvent<HTMLAnchorElement>) {
@@ -135,6 +137,8 @@ export function Operations({ t, workspace }: { t: Copy; workspace: Workspace }) 
           <Button type="submit" disabled={busy}>{t('Save consent', 'ஒப்புதலைச் சேமி')}</Button>
         </form>}
         {selected && !selected.phone_e164 && <p>{t('Add a phone number in Customers first.', 'முதலில் வாடிக்கையாளர் தொலைபேசி எண்ணைச் சேர்க்கவும்.')}</p>}
+        {operation === 'reminders' && contact && pending.length === 0 &&
+          <p>{t('This customer has no outstanding bills.', 'இந்த வாடிக்கையாளருக்கு நிலுவை பில்கள் இல்லை.')}</p>}
         {operation === 'reminders' && contact && !busy && pending.length > 0 && <><p className="message-preview">{reminderText}</p><a className="button secondary" href={whatsapp(reminderText)} target="_blank" rel="noreferrer" onClick={openWhatsApp}>{t('Open reminder in WhatsApp', 'நினைவூட்டலை வாட்ஸ்அப்பில் திற')}</a></>}
         <div hidden={operation !== 'announcements'} className="form-stack">
           <h2>{t('Individual announcement', 'தனிப்பட்ட அறிவிப்பு')}</h2>

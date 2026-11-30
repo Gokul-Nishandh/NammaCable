@@ -68,7 +68,7 @@ function AppWorkspace({ language, setLanguage, recovery, setRecovery }: {
   }, [palette])
   const [theme, setTheme] = useState<Theme>(() => {
     const saved = localStorage.getItem('theme')
-    return saved === 'light' || saved === 'dark' ? saved : 'system'
+    return saved === 'light' || saved === 'dark' || saved === 'system' ? saved : 'dark'
   })
   const [session, setSession] = useState<Session | null | undefined>(supabase ? undefined : null)
   const [previewAccess, setPreviewAccess] = useState(() => sessionStorage.getItem('nammacable.preview.access') === '1')
@@ -137,7 +137,6 @@ function AppWorkspace({ language, setLanguage, recovery, setRecovery }: {
       localStorage.setItem('nammacable.preview.workspace', JSON.stringify(updated))
       setWorkspace(updated)
     }
-    setLanguage(updated.locale)
   }
 
   function finishRecovery() {
@@ -164,7 +163,7 @@ function AppWorkspace({ language, setLanguage, recovery, setRecovery }: {
 
   if (session === undefined || (userId && loadingWorkspace && !recovery)) return <main className="access-layout"><p role="status">{t('Loading…', 'ஏற்றுகிறது…')}</p></main>
   if (supabase && !session && recovery) return <main className="access-layout"><section className="access-card"><h1>{t('Reset link expired', 'மீட்பு இணைப்பு காலாவதியானது')}</h1><Button onClick={finishRecovery}>{t('Return to sign in', 'உள்நுழைவிற்குத் திரும்பு')}</Button></section></main>
-  if (recovery || (preview ? !previewAccess : !session)) return <AccessForm t={t} recovery={recovery} finishRecovery={finishRecovery} preferences={preferences} enterPreview={() => {
+  if (recovery || (preview ? !previewAccess : !session)) return <AccessForm t={t} recovery={recovery} finishRecovery={finishRecovery} language={language} setLanguage={setLanguage} enterPreview={() => {
     sessionStorage.setItem('nammacable.preview.access', '1')
     setPreviewAccess(true)
   }} />
@@ -174,7 +173,7 @@ function AppWorkspace({ language, setLanguage, recovery, setRecovery }: {
   if (!profile) return <main className="access-layout"><section className="access-card">
     <h1>{t('Set up your business', 'உங்கள் வணிகத்தை அமைக்கவும்')}</h1>
     {preview && <p className="preview-note">{t('Phone preview · Use sample details.', 'கைபேசி முன்னோட்டம் · மாதிரி விவரங்களைப் பயன்படுத்தவும்.')}</p>}
-    <WorkspaceForm initial={{ ...initialWorkspace, locale: language }} t={t} save={save} />
+    <WorkspaceForm initial={{ ...initialWorkspace, locale: language }} language={language} t={t} save={save} />
   </section></main>
 
   return (
@@ -198,7 +197,7 @@ function AppWorkspace({ language, setLanguage, recovery, setRecovery }: {
               if (next) setPalette(next[0])
             }}>{palettes.map(([id, en, ta]) => <option key={id} value={id}>{t(en, ta)}</option>)}</select></label>
             <h2>{t('Business profile', 'வணிக விவரங்கள்')}</h2>
-            <WorkspaceForm initial={profile} t={t} save={save} />
+            <WorkspaceForm initial={profile} language={language} t={t} save={save} />
             <BillingAutomation t={t} />
             {!preview && <AccountDeletion t={t} />}
             <div className="settings-buttons">
