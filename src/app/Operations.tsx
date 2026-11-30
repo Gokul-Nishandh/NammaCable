@@ -1,3 +1,4 @@
+import { DmGo } from './DmGo'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useLocation } from 'react-router'
@@ -125,10 +126,8 @@ export function Operations({ t, workspace }: { t: Copy; workspace: Workspace }) 
       </article>
       <article className="ledger-panel" id="dm-go">
         <h2>DM GO</h2>
-        {selected?.box_number ? <><p>{selected.box_number}</p><Button disabled={busy} onClick={async () => {
-          try { await navigator.clipboard.writeText(selected.box_number!); setError(''); setMessage(t('Box number copied.', 'பெட்டி எண் நகலெடுக்கப்பட்டது.')) }
-          catch { setError(t('Copy the box number shown above.', 'மேலே காட்டப்பட்ட பெட்டி எண்ணை நகலெடுக்கவும்.')) }
-        }}>{t('Copy box number', 'பெட்டி எண்ணை நகலெடு')}</Button></> : <Button className="secondary" onClick={() => selection.current?.focus()}>{t('Choose a customer with a set-top box', 'பெட்டி உள்ள வாடிக்கையாளரைத் தேர்வு செய்')}</Button>}
+        {!selected?.box_number && <Button className="secondary" onClick={() => selection.current?.focus()}>{t('Choose a customer with a set-top box', 'பெட்டி உள்ள வாடிக்கையாளரைத் தேர்வு செய்')}</Button>}
+        <DmGo t={t} customer={selected} />
       </article>
       <article className="ledger-panel">
         <h2>{t('Collection walk', 'வசூல் நடைப்பயணம்')}</h2>

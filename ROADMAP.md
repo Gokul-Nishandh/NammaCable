@@ -83,3 +83,9 @@ The blueprint targets 45 development days. Day 23 is the first end-to-end collec
 
 - **V1.1, 10–15 additional development days as a planning estimate** — Barcode scanning, Tamil voice search, offline collection sync with retry deduplication and conflict handling, expenses, profit reports, UPI statement matching and scheduled reminder improvements.
 - **V2** — Authorized DM GO API operations and recharge approval, employee roles, route optimization, customer self-service, payment gateway integration and multiple operator businesses in production.
+
+## Phase 4 implementation status
+
+- Implemented for review: Ocean Graphite, bilingual billing settings, billing runs, effective-dated fee and activation history, private job leases with bounded retries and an uncertain terminal state, and DM GO portal settings and manual activity history.
+- Pending: scheduler registration, message outbox and worker, WhatsApp templates and delivery, and Communication Centre.
+- Release gates: verified hosted baseline migrations and backup, hosted owner smoke test, and an isolated provider pilot before any live automation.

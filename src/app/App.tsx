@@ -1,3 +1,4 @@
+import { BillingAutomation } from './BillingAutomation'
 ﻿import { useEffect, useState } from 'react'
 import { ChartColumn, House, Radio, Settings, Users, Fingerprint } from 'lucide-react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router'
@@ -161,6 +162,7 @@ export function App() {
             <h1>{messages.settings}</h1>{preferences}
             <h2>{t('Business profile', 'வணிக விவரங்கள்')}</h2>
             <WorkspaceForm initial={profile} t={t} save={save} />
+            <BillingAutomation t={t} />
             <div className="settings-buttons">
               {supabase && passkeysEnabled && window.PublicKeyCredential && <Button disabled={registering} className="secondary" onClick={async () => {
                 setRegistering(true)

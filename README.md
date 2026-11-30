@@ -92,3 +92,13 @@ Deploy that build's `dist` directory to the private site. Open the live URL dire
 ## Project plan
 
 See the [45-day roadmap](ROADMAP.md) for work items, delivery gates and external dependencies. The source blueprint PDF remains in the workspace.
+
+## Phase 4 review branch
+
+Apply the Phase 4 migrations to a disposable environment for review. In Settings, an owner can configure a billing day from 1 to 28 and view completed monthly runs. An authorized backend can invoke `run_scheduled_billing()` without an owner session. It processes up to 25 due workspaces per invocation using the Asia/Kolkata calendar. The existing manual billing action still works. Monthly fees are recorded when a customer changes and existing bill prices remain fixed. The grace period is stored for future reminder scheduling.
+
+After `scripts/test-billing.sh` and `scripts/test-operations.sql`, run `psql "$DATABASE_URL" -X -f scripts/test-automation.sql` on the same disposable database. Set `PLAYWRIGHT_PORT` to use a different local test port.
+
+For the hosted baseline, use a clean checkout of verified `main`. Match the linked project to `VITE_SUPABASE_URL`, verify a recovery point, inspect `supabase migration list --linked`, and preview `supabase db push --linked --dry-run`. After the baseline migrations and hosted checks pass, build using `npm.cmd run build:hosted` and publish the resulting `dist` through the existing private Site. Smoke-test owner sign-in and a reversible test collection.
+
+The Phase 4 branch installs no scheduler, provider secrets, or WhatsApp sender. The four existing Vite variables are sufficient for the frontend. Any future provider token or webhook secret belongs in backend configuration and must never use a `VITE_` prefix.
