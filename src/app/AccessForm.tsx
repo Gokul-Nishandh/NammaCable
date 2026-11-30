@@ -3,12 +3,12 @@ import { Fingerprint, Radio } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Button, Input } from '../components/ui'
 import { supabase } from '../lib/supabase'
-import type { Copy } from './workspace'
+import type { Copy, Language } from './workspace'
 
 export const passkeysEnabled = !nativeAndroid && import.meta.env.VITE_ENABLE_PASSKEYS === 'true'
 
-export function AccessForm({ t, recovery, finishRecovery, enterPreview, preferences }: {
-  t: Copy; recovery: boolean; finishRecovery: () => void; enterPreview: () => void; preferences: React.ReactNode
+export function AccessForm({ t, recovery, finishRecovery, enterPreview, language, setLanguage }: {
+  t: Copy; recovery: boolean; finishRecovery: () => void; enterPreview: () => void; language: Language; setLanguage: (language: Language) => void
 }) {
   const [reset, setReset] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -58,9 +58,12 @@ export function AccessForm({ t, recovery, finishRecovery, enterPreview, preferen
   return (
     <main className="access-layout">
       <section className="access-card">
-        <div className="access-brand"><span className="brand-icon"><Radio /></span><strong>NammaCable</strong></div>
+        <div className="access-header">
+          <div className="access-brand"><span className="brand-icon"><Radio /></span><strong>NammaCable</strong></div>
+          <button type="button" className="text-action" lang={language === 'en' ? 'ta' : 'en'}
+            onClick={() => setLanguage(language === 'en' ? 'ta' : 'en')}>{language === 'en' ? 'தமிழ்' : 'English'}</button>
+        </div>
         <h1>{title}</h1>
-        {preferences}
         {!supabase && <p className="preview-note">{t('Phone preview · Sample data saved in this browser.', 'கைபேசி முன்னோட்டம் · மாதிரித் தரவு இந்த உலாவியில் சேமிக்கப்படும்.')}</p>}
         <form key={`${reset}-${recovery}`} className="form-stack" onSubmit={submit}>
           {reset && !recovery
@@ -71,7 +74,7 @@ export function AccessForm({ t, recovery, finishRecovery, enterPreview, preferen
               </>}
           <Button type="submit" disabled={busy}>{recovery ? t('Save password', 'கடவுச்சொல்லைச் சேமி') : reset ? t('Send reset link', 'மீட்பு இணைப்பை அனுப்பு') : t('Sign in', 'உள்நுழை')}</Button>
         </form>
-        {supabase && !recovery && <Button className="secondary" disabled={busy} onClick={() => { setReset(!reset); setStatus('') }}>{reset ? t('Back to sign in', 'உள்நுழைவிற்குத் திரும்பு') : t('Forgot password?', 'கடவுச்சொல் மறந்துவிட்டதா?')}</Button>}
+        {supabase && !recovery && <Button className="text-action" disabled={busy} onClick={() => { setReset(!reset); setStatus('') }}>{reset ? t('Back to sign in', 'உள்நுழைவிற்குத் திரும்பு') : t('Forgot password?', 'கடவுச்சொல் மறந்துவிட்டதா?')}</Button>}
         {supabase && passkeysEnabled && !reset && !recovery && window.PublicKeyCredential && (
           <Button className="secondary" disabled={busy} onClick={() => void run(async () => {
             const { error } = await supabase!.auth.signInWithPasskey()

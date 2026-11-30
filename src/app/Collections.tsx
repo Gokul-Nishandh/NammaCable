@@ -1,6 +1,6 @@
 import { nativeAndroid, openExternal, shareText } from '../lib/platform'
 import { ErrorToast } from './ErrorToast'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Button, Input } from '../components/ui'
@@ -188,13 +188,35 @@ function CustomerLedger({ customer, refresh, onEdit, t }: { customer: Customer; 
   const [busy, setBusy] = useState(false)
   const [revision, setRevision] = useState(0)
   const retry = useRef<{ payload: string; id: string } | null>(null)
-  const paymentForm = useRef<HTMLFormElement>(null)
+  const paymentInFlight = useRef(false)
+  const [quickMethod, setQuickMethod] = useState(customer.preferred_method)
+  const [quickNotice, setQuickNotice] = useState('')
+  const [quickPayPending, setQuickPayPending] = useState<string>()
+  const month = businessMonth() + '-01'
 
-  function fillPayment(bill: Bill) {
-    const input = paymentForm.current?.elements.namedItem(bill.id)
-    if (input instanceof HTMLInputElement) {
-      input.value = (bill.outstanding_paise / 100).toFixed(2)
-      input.focus()
+  async function payMonth(bill: Bill) {
+    if (paymentInFlight.current || bill.outstanding_paise <= 0) return
+    paymentInFlight.current = true
+    setBusy(true)
+    setQuickPayPending(bill.id)
+    setQuickNotice('')
+    setActionError('')
+    const payload = { p_customer_id: customer.id, p_method: quickMethod,
+      p_amount_paise: bill.outstanding_paise, p_allocations: { [bill.id]: bill.outstanding_paise } }
+    try {
+      const { data, error } = await supabase!.rpc('record_payment', { ...payload, p_request_id: requestId(payload) })
+      if (error) throw error
+      retry.current = null
+      setBills((rows) => rows.map((row) => row.id === bill.id ? { ...row, outstanding_paise: 0, status: 'paid' } : row))
+      setReceipt(data as string)
+      setQuickNotice(t('Payment recorded.', 'கட்டணம் பதிவு செய்யப்பட்டது.'))
+      setRevision((value) => value + 1)
+    } catch (error) {
+      setActionError(fail(error))
+    } finally {
+      paymentInFlight.current = false
+      setQuickPayPending(undefined)
+      setBusy(false)
     }
   }
 
@@ -209,8 +231,18 @@ function CustomerLedger({ customer, refresh, onEdit, t }: { customer: Customer; 
     let active = true
     void (async () => {
       try {
-        const [billRows, paymentRows, contactRow] = await Promise.all([
-          db.from('billing_balances').select('id,billing_month,total_paise,outstanding_paise,status').eq('customer_id', customer.id).order('billing_month'),
+        const readBills = () => db.from('billing_balances').select('id,billing_month,total_paise,outstanding_paise,status').eq('customer_id', customer.id).order('billing_month')
+        let billRows = await readBills()
+        if (billRows.error) throw billRows.error
+        if (active && customer.active && customer.monthly_fee_paise && !billRows.data.some((bill) => bill.billing_month === month)) {
+          const { error } = await db.rpc('create_monthly_bill', {
+            p_customer_id: customer.id, p_billing_month: month,
+            p_items: [{ description: 'Monthly cable service', amount_paise: customer.monthly_fee_paise }],
+          })
+          if (error) throw error
+          billRows = await readBills()
+        }
+        const [paymentRows, contactRow] = await Promise.all([
           db.from('payments').select('id,amount_paise,method,reference,receipts(id,issued_at,network_name,customer_name),payment_reversals(reason),payment_allocations(bill_id,amount_paise)').eq('customer_id', customer.id).order('recorded_at', { ascending: false }).limit(100),
           db.from('whatsapp_contacts').select('phone_e164,messaging_locale').eq('customer_id', customer.id).maybeSingle(),
         ])
@@ -226,22 +258,25 @@ function CustomerLedger({ customer, refresh, onEdit, t }: { customer: Customer; 
       finally { if (active) setLoaded(true) }
     })()
     return () => { active = false }
-  }, [customer.id, refresh, revision])
+  }, [customer.id, customer.active, customer.monthly_fee_paise, month, refresh, revision])
 
   async function submit(event: FormEvent<HTMLFormElement>, action: (fields: FormData) => Promise<void>) {
     event.preventDefault()
+    if (paymentInFlight.current) return
+    paymentInFlight.current = true
     const form = event.currentTarget
-    setBusy(true); setActionError('')
+    setBusy(true); setActionError(''); setQuickNotice('')
     try {
       await action(new FormData(form))
       retry.current = null
       form.reset()
       setRevision((value) => value + 1)
     } catch (error) { setActionError(fail(error)) }
-    finally { setBusy(false) }
+    finally { paymentInFlight.current = false; setBusy(false) }
   }
 
   const [openBill, setOpenBill] = useState<string>()
+  const [dueOnly, setDueOnly] = useState(false)
   const outstanding = bills.filter((bill) => bill.outstanding_paise > 0)
   const visibleBills = bills.filter((bill) => bill.billing_month.startsWith(year))
   const activeReceipt = payments.find((payment) => payment.receipts?.id === receipt)
@@ -267,16 +302,38 @@ function CustomerLedger({ customer, refresh, onEdit, t }: { customer: Customer; 
             {[...new Set([businessMonth().slice(0, 4), ...bills.map((bill) => bill.billing_month.slice(0, 4))])].sort().reverse().map((item) => <option key={item}>{item}</option>)}
           </select></label>
         </div>
+        {outstanding.length > 0 && <div className="quick-collect">
+          <label>{t('Quick collection method', 'விரைவு வசூல் முறை')}
+            <select value={quickMethod} disabled={busy} onChange={(event) => setQuickMethod(event.target.value === 'upi' ? 'upi' : 'cash')}>
+              <option value="cash">{t('Cash', 'ரொக்கம்')}</option><option value="upi">UPI</option>
+            </select>
+          </label>
+          <p>{t('Tap an outstanding month after receiving the full balance.', 'முழு நிலுவையையும் பெற்ற பிறகு அந்த மாதத்தைத் தொடவும்.')}</p>
+          <Link className="button secondary" to={'/operations?customer=' + customer.id + '#reminders'}>
+            {t('WhatsApp reminder', 'வாட்ஸ்அப் நினைவூட்டல்')}
+          </Link>
+        </div>}
+        {quickNotice && <p role="status" className="payment-success">{quickNotice}</p>}
+        <div className="bill-status-summary">
+          <span className="bill-count paid">{visibleBills.filter((bill) => bill.status === 'paid').length} {statuses.paid}</span>
+          <span className="bill-count unpaid">{visibleBills.filter((bill) => bill.outstanding_paise > 0).length} {t('Outstanding', 'நிலுவை')}</span>
+          <Button className="secondary" aria-pressed={dueOnly} onClick={() => setDueOnly((value) => !value)}>
+            {dueOnly ? t('Show all months', 'அனைத்து மாதங்களையும் காட்டு') : t('Show outstanding only', 'நிலுவை மட்டும் காட்டு')}
+          </Button>
+        </div>
+        {dueOnly && !visibleBills.some((bill) => bill.outstanding_paise > 0) &&
+          <p>{t('No outstanding bills for this year.', 'இந்த ஆண்டில் நிலுவை பில்கள் இல்லை.')}</p>}
         <ul className="billing-months">{Array.from({ length: 12 }, (_, index) => {
           const date = year + '-' + String(index + 1).padStart(2, '0') + '-01'
           const bill = visibleBills.find((item) => item.billing_month === date)
+          if (dueOnly && (!bill || bill.outstanding_paise === 0)) return null
           return <li key={date} data-bill-status={bill?.status}>
             {bill ? <button type="button" className="bill-tile" disabled={busy}
               aria-expanded={bill.outstanding_paise === 0 ? openBill === bill.id : undefined}
-              onClick={() => bill.outstanding_paise > 0 ? fillPayment(bill) : setOpenBill(openBill === bill.id ? undefined : bill.id)}>
+              onClick={() => bill.outstanding_paise > 0 ? void payMonth(bill) : setOpenBill(openBill === bill.id ? undefined : bill.id)}>
               <strong>{monthLabel(date)}</strong><span>{statuses[bill.status]}</span>
               <span>{money(bill.outstanding_paise)} {t('due', 'நிலுவை')} / {money(bill.total_paise)}</span>
-              {bill.outstanding_paise > 0 && <span>{t('Pay balance', 'நிலுவையைச் செலுத்து')}</span>}
+              {bill.outstanding_paise > 0 && <span>{quickPayPending === bill.id ? t('Recording…', 'பதிவு செய்கிறது…') : t('Mark paid', 'செலுத்தியதாகப் பதிவு செய்')}</span>}
             </button> : <><strong>{monthLabel(date)}</strong><span>{t('Unbilled', 'பில் இல்லை')}</span></>}
             {bill && bill.outstanding_paise === 0 && openBill === bill.id &&
               <p>{t('Paid in full', 'முழுமையாகச் செலுத்தப்பட்டது')} · {money(bill.total_paise)}</p>}
@@ -298,7 +355,7 @@ function CustomerLedger({ customer, refresh, onEdit, t }: { customer: Customer; 
         <label>{t('Amount (₹)', 'தொகை (₹)')}<Input name="amount" inputMode="decimal" defaultValue={customer.monthly_fee_paise ? customer.monthly_fee_paise / 100 : ''} required /></label>
         <Button type="submit" disabled={busy}>{t('Create bill', 'பில் உருவாக்கு')}</Button>
       </form>
-      {outstanding.length > 0 && <form ref={paymentForm} className="form-stack ledger-panel" onSubmit={(event) => submit(event, async (fields) => {
+      {outstanding.length > 0 && <form className="form-stack ledger-panel" onSubmit={(event) => submit(event, async (fields) => {
         const entries = outstanding.flatMap((bill) => {
           const value = String(fields.get(bill.id) || '')
           return value ? [[bill.id, paise(value)] as const] : []

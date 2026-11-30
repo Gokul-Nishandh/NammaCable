@@ -223,3 +223,19 @@ h2 { margin: 0 0 .6rem; font-size: 1.13rem; font-weight: 700; }
 .billing-months li[data-bill-status='partial'] { background: light-dark(#fff1ce,#4b3d22); border-color: #b48a3d; }
 .network-banner { position: sticky; top: 0; z-index: 30; padding: .65rem 1rem; color: var(--ink); background: var(--active); border-bottom: 1px solid var(--line); }
 .keyboard-open nav { display: none; }
+
+.access-layout { background: radial-gradient(ellipse at top, color-mix(in srgb, var(--accent) 14%, transparent), transparent 60%), var(--page); }
+.access-header { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.text-action { min-height: 44px; padding-inline: .5rem; color: var(--focus); background: transparent; text-decoration: underline; cursor: pointer; }
+.quick-collect { display: grid; gap: .65rem; padding: .85rem; background: var(--page); border: 1px solid var(--line); border-radius: 12px; }
+.quick-collect label { display: flex; align-items: center; justify-content: space-between; gap: .65rem; }
+.bill-tile { transition: transform 120ms ease; }
+.bill-tile:active { transform: scale(.97); }
+.payment-success { padding: .55rem .75rem; border-inline-start: 3px solid var(--color-paid); color: var(--ink); }
+@media (prefers-reduced-motion: reduce) { .bill-tile { transition: none; } }
+
+.bill-status-summary { display: flex; align-items: center; flex-wrap: wrap; gap: .55rem; }
+.bill-count { border-radius: 999px; padding: .4rem .7rem; font-weight: 650; }
+.bill-count.paid { background: light-dark(#e2f2e5,#234333); }
+.bill-count.unpaid { background: light-dark(#ffe8e5,#532c2c); }
+.bill-status-summary .button[aria-pressed=true] { box-shadow: inset 0 0 0 1px var(--focus); }
