@@ -3,12 +3,12 @@ import { Fingerprint, Radio } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Button, Input } from '../components/ui'
 import { supabase } from '../lib/supabase'
-import type { Copy, Language } from './workspace'
+import type { Copy } from './workspace'
 
 export const passkeysEnabled = !nativeAndroid && import.meta.env.VITE_ENABLE_PASSKEYS === 'true'
 
-export function AccessForm({ t, recovery, finishRecovery, enterPreview, language, setLanguage }: {
-  t: Copy; recovery: boolean; finishRecovery: () => void; enterPreview: () => void; language: Language; setLanguage: (language: Language) => void
+export function AccessForm({ t, recovery, finishRecovery, enterPreview }: {
+  t: Copy; recovery: boolean; finishRecovery: () => void; enterPreview: () => void
 }) {
   const [reset, setReset] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -60,8 +60,7 @@ export function AccessForm({ t, recovery, finishRecovery, enterPreview, language
       <section className="access-card">
         <div className="access-header">
           <div className="access-brand"><span className="brand-icon"><Radio /></span><strong>NammaCable</strong></div>
-          <button type="button" className="text-action" lang={language === 'en' ? 'ta' : 'en'}
-            onClick={() => setLanguage(language === 'en' ? 'ta' : 'en')}>{language === 'en' ? 'தமிழ்' : 'English'}</button>
+
         </div>
         <h1>{title}</h1>
         {!supabase && <p className="preview-note">{t('Phone preview · Sample data saved in this browser.', 'கைபேசி முன்னோட்டம் · மாதிரித் தரவு இந்த உலாவியில் சேமிக்கப்படும்.')}</p>}

@@ -239,3 +239,17 @@ h2 { margin: 0 0 .6rem; font-size: 1.13rem; font-weight: 700; }
 .bill-count.paid { background: light-dark(#e2f2e5,#234333); }
 .bill-count.unpaid { background: light-dark(#ffe8e5,#532c2c); }
 .bill-status-summary .button[aria-pressed=true] { box-shadow: inset 0 0 0 1px var(--focus); }
+
+.operation-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: .5rem; }
+.operation-options .button[aria-pressed=true] { background: var(--primary); color: var(--primary-foreground); }
+.operation-options .button { min-width: 0; white-space: normal; }
+.inline-check { display: flex; align-items: center; gap: .55rem; }
+.button.danger { background: #a62c3a; color: white; }
+.button.danger-text { color: light-dark(#9f2233,#ffacaf); }
+.error-toast { align-items: flex-start; gap: .65rem; border-width: 1px 1px 1px 4px; }
+.error-toast > svg { flex-shrink: 0; margin-top: .2rem; color: light-dark(#a62c3a,#ffacaf); }
+.error-toast > div { min-width: 0; overflow-wrap: anywhere; }
+.error-toast p { font-size: .9rem; margin-top: .2rem; }
+.toast-dismiss { display: grid; place-items: center; min-width: 44px; min-height: 44px; margin: -.4rem -.4rem -.4rem 0; border-radius: 8px; cursor: pointer; }
+.toast-dismiss:hover { background: var(--active); }
+.ledger-panel details > p, .ledger-panel details > form { margin-top: .65rem; }

@@ -1,3 +1,4 @@
+import { businessMessage, whatsappLink } from './whatsappMessages'
 import { nativeAndroid, openExternal, shareText } from '../lib/platform'
 import { ErrorToast } from './ErrorToast'
 import { Link, useSearchParams } from 'react-router'
@@ -38,6 +39,13 @@ export function Collections({ t }: { t: Copy }) {
   const [customers, setCustomers] = useState<Customer[]>([])
   const [selected, setSelected] = useState<Customer>()
   const [editing, setEditing] = useState(false)
+  const [includeInactive, setIncludeInactive] = useState(false)
+  const [archiveTarget, setArchiveTarget] = useState<Customer>()
+  const archiveDialog = useRef<HTMLDialogElement>(null)
+
+  useEffect(() => {
+    if (archiveTarget && !archiveDialog.current?.open) archiveDialog.current?.showModal()
+  }, [archiveTarget])
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
@@ -63,6 +71,7 @@ export function Collections({ t }: { t: Copy }) {
     const timer = window.setTimeout(async () => {
       let request = db.from('customers').select('id,customer_number,display_name,monthly_fee_paise,preferred_method,active,phone_e164,service_address,route_group,box_number,messaging_locale')
         .order('customer_number').limit(100)
+      if (!includeInactive) request = request.eq('active', true)
       if (/^\d+$/.test(search) && Number.isSafeInteger(Number(search))) request = request.or('customer_number.eq.' + Number(search) + ',box_number.eq.' + search + ',phone_e164.ilike.*' + search + '*')
       else if (/^\+[1-9]\d{7,14}$/.test(search)) request = request.eq('phone_e164', search)
       else if (/^[A-Za-z0-9-]+\d[A-Za-z0-9-]*$/.test(search)) {
@@ -83,7 +92,7 @@ export function Collections({ t }: { t: Copy }) {
       }
     }, 180)
     return () => { active = false; window.clearTimeout(timer) }
-  }, [search, refresh, routeCustomer])
+  }, [search, refresh, routeCustomer, includeInactive])
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -91,11 +100,11 @@ export function Collections({ t }: { t: Copy }) {
     setBusy(true); setError(''); setMessage('')
     try {
       const fee = String(fields.get('fee') || '').trim()
-      const enteredPhone = String(fields.get('phone') || '').replace(/[ ().-]/g, '')
-      const phone = /^[6-9]\d{9}$/.test(enteredPhone) ? '+91' + enteredPhone : enteredPhone
-      if (phone && !/^\+[1-9]\d{7,14}$/.test(phone)) {
-        throw new Error(t('Enter a 10-digit Indian mobile number or include the country code.', '10 இலக்க இந்திய கைபேசி எண்ணை அல்லது நாட்டுக் குறியீட்டுடன் எண்ணை உள்ளிடவும்.'))
+      const enteredPhone = String(fields.get('phone') || '').trim()
+      if (enteredPhone && !/^[6-9]\d{9}$/.test(enteredPhone)) {
+        throw new Error(t('Enter a 10-digit Indian mobile number.', '10 இலக்க இந்திய கைபேசி எண்ணை உள்ளிடவும்.'))
       }
+      const phone = enteredPhone ? '+91' + enteredPhone : null
       const changes = { display_name: String(fields.get('name')).trim(), monthly_fee_paise: fee ? paise(fee) : null,
         preferred_method: String(fields.get('method')), active: fields.get('active') === 'on',
         phone_e164: phone || null, service_address: String(fields.get('address')).trim() || null,
@@ -118,6 +127,27 @@ export function Collections({ t }: { t: Copy }) {
     finally { setBusy(false) }
   }
 
+  async function archiveCustomer() {
+    if (busy || !archiveTarget) return
+    setBusy(true)
+    setError('')
+    try {
+      const { data, error } = await supabase!.from('customers').update({ active: false })
+        .eq('id', archiveTarget.id).select('id').single()
+      if (error || !data) throw error ?? new Error(t('Customer could not be archived.', 'வாடிக்கையாளரை காப்பகப்படுத்த முடியவில்லை.'))
+      setSelected(undefined)
+      setEditing(false)
+      setRefresh((value) => value + 1)
+      setMessage(t('Customer moved to inactive customers.', 'வாடிக்கையாளர் செயலற்ற பட்டியலுக்கு மாற்றப்பட்டார்.'))
+      archiveDialog.current?.close()
+      setArchiveTarget(undefined)
+    } catch (error) {
+      archiveDialog.current?.close()
+      setArchiveTarget(undefined)
+      setError(fail(error))
+    } finally { setBusy(false) }
+  }
+
   async function generate() {
     setBusy(true); setError(''); setMessage('')
     try {
@@ -135,12 +165,24 @@ export function Collections({ t }: { t: Copy }) {
       <Button disabled={busy} onClick={() => { setSelected(undefined); setEditing(true) }}>{t('Add customer', 'வாடிக்கையாளரைச் சேர்')}</Button>
       <Button className="secondary" disabled={busy} onClick={generate}>{t('Generate current month bills', 'இந்த மாத பில்களை உருவாக்கு')}</Button>
     </div>
+    <dialog ref={archiveDialog} className="operation-picker" aria-labelledby="archive-customer-title"
+      onClose={() => setArchiveTarget(undefined)} onCancel={(event) => { if (busy) event.preventDefault() }}>
+      {archiveTarget && <div className="form-stack">
+        <h2 id="archive-customer-title">{t('Delete customer?', 'வாடிக்கையாளரை நீக்கவா?')}</h2>
+        <p>{archiveTarget.display_name} · #{archiveTarget.customer_number}</p>
+        <p>{t('This moves the customer to the inactive list and keeps their bills and receipts.', 'வாடிக்கையாளர் செயலற்ற பட்டியலுக்கு மாற்றப்படுவார். பில்களும் ரசீதுகளும் பாதுகாக்கப்படும்.')}</p>
+        <Button className="danger" disabled={busy} onClick={() => void archiveCustomer()}>{t('Delete from active customers', 'செயலில் உள்ள பட்டியலிலிருந்து நீக்கு')}</Button>
+        <Button className="secondary" disabled={busy} onClick={() => archiveDialog.current?.close()}>{t('Cancel', 'ரத்து செய்')}</Button>
+      </div>}
+    </dialog>
     {editing && <form key={selected?.id ?? 'new'} className="form-stack ledger-panel" onSubmit={save}>
       <h2>{selected ? t('Edit customer', 'வாடிக்கையாளரைத் திருத்து') : t('Add customer', 'வாடிக்கையாளரைச் சேர்')}</h2>
       {!selected && <label>{t('Customer number', 'வாடிக்கையாளர் எண்')}<Input name="number" type="number" min="1" max="9007199254740991" required /></label>}
       <label>{t('Name', 'பெயர்')}<Input name="name" defaultValue={selected?.display_name} required maxLength={160} /></label>
       <label>{t('Monthly fee (₹)', 'மாதக் கட்டணம் (₹)')}<Input name="fee" inputMode="decimal" defaultValue={selected?.monthly_fee_paise ? selected.monthly_fee_paise / 100 : ''} /></label>
-      <label>{t('Phone with country code', 'நாட்டுக் குறியீட்டுடன் தொலைபேசி')}<Input name="phone" type="tel" placeholder="+91…" defaultValue={selected?.phone_e164 ?? ''} /></label>
+      <label>{t('Mobile number', 'கைபேசி எண்')}<Input name="phone" type="tel" inputMode="numeric"
+        pattern="[6-9][0-9]{9}" maxLength={10} placeholder="9876543210"
+        defaultValue={selected?.phone_e164?.replace(/^\+91/, '') ?? ''} /></label>
       <label>{t('Service address', 'சேவை முகவரி')}<Input name="address" maxLength={300} defaultValue={selected?.service_address ?? ''} /></label>
       <label>{t('Group', 'குழு')}<select className="input" name="group" defaultValue={selected?.route_group ?? ''}>
         <option value="">{t('No group', 'குழு இல்லை')}</option>
@@ -158,6 +200,8 @@ export function Collections({ t }: { t: Copy }) {
     <label className="ledger-label">{t('Search by name, number, phone or box number', 'பெயர், எண், தொலைபேசி அல்லது பெட்டி எண்ணால் தேடவும்')}
       <Input type="search" value={query} onChange={(event) => setQuery(event.target.value)} />
     </label>
+    <label className="inline-check"><input type="checkbox" checked={includeInactive} onChange={(event) => setIncludeInactive(event.target.checked)} />
+      {t('Include inactive customers', 'செயலற்ற வாடிக்கையாளர்களையும் காட்டு')}</label>
     {loadedQuery !== search ? <p role="status">{t('Loading customers…', 'வாடிக்கையாளர்கள் ஏற்றப்படுகிறார்கள்…')}</p> :
       searchError ? <p role="alert">{searchError} <Button onClick={() => setRefresh((value) => value + 1)}>{t('Retry', 'மீண்டும் முயலவும்')}</Button></p> :
       customers.length ? <ul className="customer-list">{customers.map((customer) => <li key={customer.id}>
@@ -166,7 +210,7 @@ export function Collections({ t }: { t: Copy }) {
       </li>)}</ul> : <p>{t('No customers found.', 'வாடிக்கையாளர்கள் இல்லை.')}</p>}
     {customers.length === 100 && loadedQuery === search && <p>{t('Showing up to 100 results. Refine your search to find a specific customer.', '100 முடிவுகள் வரை காட்டப்படும். தேடலைச் சுருக்கவும்.')}</p>}
 
-    {selected && !editing && <CustomerLedger key={selected.id} customer={selected} refresh={refresh} onEdit={() => setEditing(true)} t={t} />}
+    {selected && !editing && <CustomerLedger key={selected.id} customer={selected} refresh={refresh} onEdit={() => setEditing(true)} onArchive={() => setArchiveTarget(selected)} t={t} />}
   </section>
 }
 
@@ -176,7 +220,7 @@ function MethodField({ initial, t }: { initial: string; t: Copy }) {
   </label>
 }
 
-function CustomerLedger({ customer, refresh, onEdit, t }: { customer: Customer; refresh: number; onEdit: () => void; t: Copy }) {
+function CustomerLedger({ customer, refresh, onEdit, onArchive, t }: { customer: Customer; refresh: number; onEdit: () => void; onArchive: () => void; t: Copy }) {
   const [bills, setBills] = useState<Bill[]>([])
   const [payments, setPayments] = useState<Payment[]>([])
   const [contact, setContact] = useState<{ phone_e164: string; messaging_locale: string } | null>(null)
@@ -280,21 +324,29 @@ function CustomerLedger({ customer, refresh, onEdit, t }: { customer: Customer; 
   const outstanding = bills.filter((bill) => bill.outstanding_paise > 0)
   const visibleBills = bills.filter((bill) => bill.billing_month.startsWith(year))
   const activeReceipt = payments.find((payment) => payment.receipts?.id === receipt)
-  const receiptLink = activeReceipt?.receipts && contact && !activeReceipt.payment_reversals
-    ? 'https://wa.me/' + contact.phone_e164.slice(1) + '?text=' + encodeURIComponent([
-        activeReceipt.receipts.network_name,
-        (contact.messaging_locale === 'ta' ? 'ரசீது ' : 'Receipt ') + activeReceipt.receipts.id,
-        activeReceipt.receipts.customer_name,
-        money(activeReceipt.amount_paise) + ' · ' + (activeReceipt.method === 'upi' ? 'UPI' : contact.messaging_locale === 'ta' ? 'ரொக்கம்' : 'Cash'),
-      ].join('\n')) : null
+  const receiptLanguage = contact ? (contact.messaging_locale === 'ta' ? 'ta' : 'en') : t('en', 'ta') as 'en' | 'ta'
+  const receiptCopy = (english: string, tamil: string) => receiptLanguage === 'ta' ? tamil : english
+  const receiptText = activeReceipt?.receipts ? businessMessage(activeReceipt.receipts.network_name, receiptLanguage, [
+    receiptCopy('Payment receipt', 'கட்டண ரசீது'),
+    receiptCopy('Receipt number', 'ரசீது எண்') + ' ' + activeReceipt.receipts.id,
+    new Intl.DateTimeFormat(receiptLanguage === 'ta' ? 'ta-IN' : 'en-IN', {
+      dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata',
+    }).format(new Date(activeReceipt.receipts.issued_at)),
+    money(activeReceipt.amount_paise) + ' · ' + (activeReceipt.method === 'upi' ? 'UPI' : receiptCopy('Cash', 'ரொக்கம்')),
+    ...(activeReceipt.reference ? [receiptCopy('Reference', 'குறிப்பு') + ' ' + activeReceipt.reference] : []),
+    ...(activeReceipt.payment_reversals ? [receiptCopy('Payment reversed', 'கட்டணம் ரத்து செய்யப்பட்டது')] : []),
+  ].join('\n'), activeReceipt.receipts.customer_name) : ''
+  const receiptLink = receiptText && contact && !activeReceipt?.payment_reversals
+    ? whatsappLink(contact.phone_e164, receiptText) : null
   const locale = t('en-IN', 'ta-IN')
   const monthLabel = (date: string) => new Intl.DateTimeFormat(locale, { month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }).format(new Date(date))
   const statuses: Record<string, string> = { paid: t('Paid', 'செலுத்தப்பட்டது'), partial: t('Partial', 'பகுதி'), unpaid: t('Unpaid', 'செலுத்தப்படவில்லை') }
   return <div className="ledger">
-    <div className="ledger-heading"><h2>{customer.display_name} · #{customer.customer_number}</h2><Button className="secondary" disabled={busy} onClick={onEdit}>{t('Edit customer', 'திருத்து')}</Button></div>
+    <div className="ledger-heading"><h2>{customer.display_name} · #{customer.customer_number}</h2><Button className="secondary" disabled={busy} onClick={onEdit}>{t('Edit customer', 'திருத்து')}</Button>
+      {customer.active && <Button className="secondary danger-text" disabled={busy} onClick={onArchive}>{t('Delete customer', 'வாடிக்கையாளரை நீக்கு')}</Button>}</div>
     {!loaded && <p role="status">{t('Loading ledger…', 'கணக்கேடு ஏற்றப்படுகிறது…')}</p>}
     {loadError && <p role="alert">{loadError} <Button onClick={() => setRevision((value) => value + 1)}>{t('Retry', 'மீண்டும் முயலவும்')}</Button></p>}
-    {actionError && <p role="alert">{actionError}</p>}
+    <ErrorToast message={actionError} dismiss={() => setActionError('')} t={t} />
     {loaded && !loadError && <>
       <section className="ledger-panel">
         <div className="ledger-heading"><h2>{t('Monthly bills', 'மாத பில்கள்')}</h2>
@@ -340,7 +392,9 @@ function CustomerLedger({ customer, refresh, onEdit, t }: { customer: Customer; 
           </li>
         })}</ul>
       </section>
-      <form className="form-stack ledger-panel" onSubmit={(event) => submit(event, async (fields) => {
+      <details className="ledger-panel">
+        <summary>{t('Create a bill manually', 'பில்லை கைமுறையாக உருவாக்கு')}</summary>
+      <form className="form-stack" onSubmit={(event) => submit(event, async (fields) => {
         const month = String(fields.get('month'))
         const { error } = await supabase!.rpc('create_monthly_bill', {
           p_customer_id: customer.id, p_billing_month: month + '-01',
@@ -349,13 +403,15 @@ function CustomerLedger({ customer, refresh, onEdit, t }: { customer: Customer; 
         if (error) throw error
         setYear(month.slice(0, 4))
       })}>
-        <h2>{t('Create a bill', 'பில் உருவாக்கு')}</h2>
         <label>{t('Billing month', 'பில்லிங் மாதம்')}<Input name="month" type="month" defaultValue={businessMonth()} max={businessMonth()} required /></label>
         <label>{t('Description', 'விவரம்')}<Input name="description" defaultValue={t('Monthly cable service', 'மாதாந்திர கேபிள் சேவை')} maxLength={160} required /></label>
         <label>{t('Amount (₹)', 'தொகை (₹)')}<Input name="amount" inputMode="decimal" defaultValue={customer.monthly_fee_paise ? customer.monthly_fee_paise / 100 : ''} required /></label>
         <Button type="submit" disabled={busy}>{t('Create bill', 'பில் உருவாக்கு')}</Button>
       </form>
-      {outstanding.length > 0 && <form className="form-stack ledger-panel" onSubmit={(event) => submit(event, async (fields) => {
+      </details>
+      {outstanding.length > 0 && <details className="ledger-panel">
+        <summary>{t('Partial or multi-month payment', 'பகுதி அல்லது பல மாதக் கட்டணம்')}</summary>
+      <form className="form-stack" onSubmit={(event) => submit(event, async (fields) => {
         const entries = outstanding.flatMap((bill) => {
           const value = String(fields.get(bill.id) || '')
           return value ? [[bill.id, paise(value)] as const] : []
@@ -368,7 +424,6 @@ function CustomerLedger({ customer, refresh, onEdit, t }: { customer: Customer; 
         if (error) throw error
         setReceipt(data as string)
       })}>
-        <h2>{t('Record payment', 'பணம் பெற்றதைப் பதிவு செய்')}</h2>
         <p>{t('Enter the amount received for each bill being paid.', 'செலுத்தப்படும் ஒவ்வொரு பில்லுக்கும் பெற்ற தொகையை உள்ளிடவும்.')}</p>
         {outstanding.map((bill) => <label key={bill.id}>{monthLabel(bill.billing_month)} · {money(bill.outstanding_paise)} {t('due', 'நிலுவை')}
           <Input name={bill.id} type="number" min="0.01" max={bill.outstanding_paise / 100} step="0.01" inputMode="decimal" />
@@ -377,7 +432,7 @@ function CustomerLedger({ customer, refresh, onEdit, t }: { customer: Customer; 
         <label>{t('Transaction reference', 'பரிவர்த்தனை குறிப்பு')}<Input name="reference" maxLength={160} /></label>
         <label>{t('Notes', 'குறிப்புகள்')}<Input name="notes" maxLength={500} /></label>
         <Button type="submit" disabled={busy}>{t('Record payment', 'பதிவு செய்')}</Button>
-      </form>}
+      </form></details>}
       <section className="ledger-panel">
         <h2>{t('Recent receipts', 'சமீபத்திய ரசீதுகள்')}</h2>
         {!payments.length && <p>{t('No payments recorded.', 'பணம் பெற்ற பதிவு இல்லை.')}</p>}
@@ -386,14 +441,10 @@ function CustomerLedger({ customer, refresh, onEdit, t }: { customer: Customer; 
           {payment.receipts && <Button className="secondary" disabled={busy} onClick={() => setReceipt(payment.receipts?.id)}>{t('View receipt', 'ரசீதைப் பார்')}</Button>}
         </li>)}</ul>
         {activeReceipt?.receipts && <div className="ledger ledger-receipt">
-          <h3>{activeReceipt.receipts.network_name} · {t('Receipt', 'ரசீது')}</h3>
-          <p>{activeReceipt.receipts.customer_name} · {new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' }).format(new Date(activeReceipt.receipts.issued_at))}</p>
-          <p className="receipt-id">{activeReceipt.receipts.id}</p>
-          <strong>{money(activeReceipt.amount_paise)} · {activeReceipt.method === 'cash' ? t('Cash', 'ரொக்கம்') : 'UPI'}</strong>
-          {activeReceipt.reference && <p>{activeReceipt.reference}</p>}
+          <h3>{t('Receipt preview', 'ரசீது முன்னோட்டம்')}</h3>
+          <p className="message-preview">{receiptText}</p>
           <Button className="secondary" onClick={() => void shareText(t('Payment receipt', 'கட்டண ரசீது'),
-            [activeReceipt.receipts!.network_name, activeReceipt.receipts!.customer_name,
-              money(activeReceipt.amount_paise), activeReceipt.receipts!.id].join(' · '))
+            receiptText)
             .catch(() => setActionError(t('Could not share the receipt.', 'ரசீதைப் பகிர முடியவில்லை.')))}>
             {t('Share receipt', 'ரசீதைப் பகிர்')}
           </Button>

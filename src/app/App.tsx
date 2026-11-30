@@ -163,7 +163,7 @@ function AppWorkspace({ language, setLanguage, recovery, setRecovery }: {
 
   if (session === undefined || (userId && loadingWorkspace && !recovery)) return <main className="access-layout"><p role="status">{t('Loading…', 'ஏற்றுகிறது…')}</p></main>
   if (supabase && !session && recovery) return <main className="access-layout"><section className="access-card"><h1>{t('Reset link expired', 'மீட்பு இணைப்பு காலாவதியானது')}</h1><Button onClick={finishRecovery}>{t('Return to sign in', 'உள்நுழைவிற்குத் திரும்பு')}</Button></section></main>
-  if (recovery || (preview ? !previewAccess : !session)) return <AccessForm t={t} recovery={recovery} finishRecovery={finishRecovery} language={language} setLanguage={setLanguage} enterPreview={() => {
+  if (recovery || (preview ? !previewAccess : !session)) return <AccessForm t={t} recovery={recovery} finishRecovery={finishRecovery} enterPreview={() => {
     sessionStorage.setItem('nammacable.preview.access', '1')
     setPreviewAccess(true)
   }} />
