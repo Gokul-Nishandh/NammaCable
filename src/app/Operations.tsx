@@ -103,6 +103,7 @@ export function Operations({ t, workspace }: { t: Copy; workspace: Workspace }) 
     {loadError && <p role="alert">{loadError} <Button onClick={() => setRevision((value) => value + 1)}>{t('Retry', 'மீண்டும் முயலவும்')}</Button></p>}
     {!ready && !loadError && <p role="status">{t('Loading operations…', 'செயல்பாடுகள் ஏற்றப்படுகின்றன…')}</p>}
     {error && <p role="alert">{error}</p>}{message && <p role="status">{message}</p>}
+    <Link className="button secondary" to="/communication">{t('Communication Centre', 'தகவல் தொடர்பு மையம்')}</Link>
     {ready && !loadError && <>
       <article className="ledger-panel" id="reminders">
         <h2>{t('WhatsApp reminders and consent', 'வாட்ஸ்அப் நினைவூட்டல்கள் மற்றும் ஒப்புதல்')}</h2>
