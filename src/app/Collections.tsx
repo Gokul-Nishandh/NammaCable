@@ -1,3 +1,4 @@
+import { nativeAndroid, openExternal, shareText } from '../lib/platform'
 import { ErrorToast } from './ErrorToast'
 import { useSearchParams } from 'react-router'
 import { useEffect, useRef, useState } from 'react'
@@ -333,7 +334,17 @@ function CustomerLedger({ customer, refresh, onEdit, t }: { customer: Customer; 
           <p className="receipt-id">{activeReceipt.receipts.id}</p>
           <strong>{money(activeReceipt.amount_paise)} · {activeReceipt.method === 'cash' ? t('Cash', 'ரொக்கம்') : 'UPI'}</strong>
           {activeReceipt.reference && <p>{activeReceipt.reference}</p>}
-          {receiptLink && <a className="button secondary" href={receiptLink} target="_blank" rel="noreferrer">{t('Open receipt in WhatsApp', 'ரசீதை வாட்ஸ்அப்பில் திற')}</a>}
+          <Button className="secondary" onClick={() => void shareText(t('Payment receipt', 'கட்டண ரசீது'),
+            [activeReceipt.receipts!.network_name, activeReceipt.receipts!.customer_name,
+              money(activeReceipt.amount_paise), activeReceipt.receipts!.id].join(' · '))
+            .catch(() => setActionError(t('Could not share the receipt.', 'ரசீதைப் பகிர முடியவில்லை.')))}>
+            {t('Share receipt', 'ரசீதைப் பகிர்')}
+          </Button>
+          {receiptLink && <a className="button secondary" href={receiptLink} target="_blank" rel="noreferrer" onClick={(event) => {
+            if (!nativeAndroid) return
+            event.preventDefault()
+            void openExternal(receiptLink).catch(() => setActionError(t('Could not open WhatsApp.', 'வாட்ஸ்அப்பைத் திறக்க முடியவில்லை.')))
+          }}>{t('Open receipt in WhatsApp', 'ரசீதை வாட்ஸ்அப்பில் திற')}</a>}
           <ul>{activeReceipt.payment_allocations.map((allocation) => {
             const bill = bills.find((item) => item.id === allocation.bill_id)
             return <li key={allocation.bill_id}>{bill && monthLabel(bill.billing_month)} · {money(allocation.amount_paise)}</li>

@@ -221,3 +221,5 @@ h2 { margin: 0 0 .6rem; font-size: 1.13rem; font-weight: 700; }
 .billing-months li[data-bill-status='paid'] { background: light-dark(#e2f2e5,#234333); border-color: #58a36a; }
 .billing-months li[data-bill-status='unpaid'] { background: light-dark(#ffe8e5,#532c2c); border-color: #d17372; }
 .billing-months li[data-bill-status='partial'] { background: light-dark(#fff1ce,#4b3d22); border-color: #b48a3d; }
+.network-banner { position: sticky; top: 0; z-index: 30; padding: .65rem 1rem; color: var(--ink); background: var(--active); border-bottom: 1px solid var(--line); }
+.keyboard-open nav { display: none; }

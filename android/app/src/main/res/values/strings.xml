@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">NammaCable</string>
+    <string name="title_activity_main">NammaCable</string>
+    <string name="package_name">com.nammacable.app</string>
+    <string name="custom_url_scheme">com.nammacable.app</string>
+</resources>

@@ -8,8 +8,9 @@ Deno.serve(async (request) => {
   }
 
   try {
-    if (Deno.env.get('AUTOMATION_BILLING_ENABLED') === 'true') await rpc('run_scheduled_billing')
-    if (Deno.env.get('AUTOMATION_WHATSAPP_ENABLED') !== 'true') {
+    const healthOnly = new URL(request.url).searchParams.get('health') === '1'
+    if (!healthOnly && Deno.env.get('AUTOMATION_BILLING_ENABLED') === 'true') await rpc('run_scheduled_billing')
+    if (!healthOnly && Deno.env.get('AUTOMATION_WHATSAPP_ENABLED') !== 'true') {
       return Response.json({ messaging: 'disabled' })
     }
     const token = Deno.env.get('WHATSAPP_ACCESS_TOKEN')
@@ -19,6 +20,17 @@ Deno.serve(async (request) => {
       return new Response(null, { status: 503 })
     }
 
+    if (healthOnly) {
+      let state = 'unavailable'
+      try {
+        const response = await fetch('https://graph.facebook.com/' + version + '/' + allowedPhoneId + '?fields=id', {
+          headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(10000),
+        })
+        state = response.ok ? 'reachable' : [401,403].includes(response.status) ? 'unauthorized' : 'unavailable'
+      } catch { /* Leave state unavailable. */ }
+      await rpc('record_whatsapp_health', { p_phone_id: allowedPhoneId, p_state: state })
+      return Response.json({ state })
+    }
     if (Deno.env.get('AUTOMATION_REMINDERS_ENABLED') === 'true') await rpc('enqueue_scheduled_reminders')
     const jobs = await rpc('claim_whatsapp_jobs', { p_limit: 3 })
     const results = await Promise.allSettled(jobs.map(async (job: { job_id: string; lease_token: string }) => {

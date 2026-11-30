@@ -1,7 +1,9 @@
+import { AccountDeletion } from './AccountDeletion'
+import { NativeLifecycle } from './NativeLifecycle'
 import { Communication, whatsappCampaignsEnabled } from './Communication'
 import { PreviewOperations } from './PreviewOperations'
 import { BillingAutomation } from './BillingAutomation'
-﻿import { useEffect, useState } from 'react'
+﻿import { useCallback, useEffect, useState } from 'react'
 import { ChartColumn, House, Radio, Settings, Users, Fingerprint } from 'lucide-react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router'
 import type { Session } from '@supabase/supabase-js'
@@ -42,6 +44,20 @@ function previewWorkspace(): Workspace | null {
 
 export function App() {
   const [language, setLanguage] = useState<Language>(() => localStorage.getItem('language') === 'ta' ? 'ta' : 'en')
+  const [recovery, setRecovery] = useState(() => !preview && new URLSearchParams(location.search).has('recovery'))
+  const startRecovery = useCallback(() => setRecovery(true), [])
+  return <>
+    <NativeLifecycle t={(en, ta) => language === 'ta' ? ta : en} onRecovery={startRecovery} />
+    <AppWorkspace language={language} setLanguage={setLanguage} recovery={recovery} setRecovery={setRecovery} />
+  </>
+}
+
+function AppWorkspace({ language, setLanguage, recovery, setRecovery }: {
+  language: Language
+  setLanguage: (language: Language) => void
+  recovery: boolean
+  setRecovery: (recovery: boolean) => void
+}) {
   const [palette, setPalette] = useState(() => {
     const saved = localStorage.getItem('nammacable.palette')
     return palettes.find(([id]) => id === saved)?.[0] ?? 'amber'
@@ -56,7 +72,6 @@ export function App() {
   })
   const [session, setSession] = useState<Session | null | undefined>(supabase ? undefined : null)
   const [previewAccess, setPreviewAccess] = useState(() => sessionStorage.getItem('nammacable.preview.access') === '1')
-  const [recovery, setRecovery] = useState(() => !preview && new URLSearchParams(location.search).has('recovery'))
   const [workspace, setWorkspace] = useState<Workspace | null>(null)
   const [loadingWorkspace, setLoadingWorkspace] = useState(!preview)
   const [loadError, setLoadError] = useState(false)
@@ -185,6 +200,7 @@ export function App() {
             <h2>{t('Business profile', 'வணிக விவரங்கள்')}</h2>
             <WorkspaceForm initial={profile} t={t} save={save} />
             <BillingAutomation t={t} />
+            {!preview && <AccountDeletion t={t} />}
             <div className="settings-buttons">
               {supabase && passkeysEnabled && window.PublicKeyCredential && <Button disabled={registering} className="secondary" onClick={async () => {
                 setRegistering(true)

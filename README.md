@@ -118,3 +118,7 @@ Reports defaults to the first of the current month through today, India time. Th
 5. Review and merge before deployment. Apply the verified migrations to production from the approved commit, run the hosted checks, deploy the exact hosted build to the private Site, and smoke-test the owner workflows. Leave the automation flags off until production credentials and checks are verified. Keep manual WhatsApp handoff available throughout rollout.
 
 The worker reserves the approved cost ceiling before dispatch. Ambiguous responses retain the reservation for reconciliation. Stop future sends by disabling the messaging feature switch or the owner account. An already dispatched message may still be delivered.
+
+## Phase 5 Android and WhatsApp release
+
+See the [Phase 5 release runbook](docs/PHASE-5-RELEASE.md) for staging, signing, verification, compliance and Google Play submission.

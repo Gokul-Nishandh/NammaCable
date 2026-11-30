@@ -1,3 +1,4 @@
+import { exportCsv } from '../lib/platform'
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Button, Input } from '../components/ui'
@@ -13,23 +14,18 @@ type BillReport = { bill_id: string; group_name: string | null; customer_number:
   box_number: string | null; billing_month: string; billed_on: string; bill_paise: number;
   paid_paise: number; outstanding_paise: number; status: string; cash_in_range_paise: number; upi_in_range_paise: number }
 
-function downloadCsv(headers: string[], rows: (string | number | null)[][], filename: string) {
+async function downloadCsv(headers: string[], rows: (string | number | null)[][], filename: string) {
   const csv = [headers, ...rows].map((row) => row.map((value) => {
     const text = String(value ?? '')
     const safe = typeof value === 'string' && /^\s*[=+@-]/.test(text) ? "'" + text : text
     return '"' + safe.replaceAll('"', '""') + '"'
   }).join(',')).join('\r\n')
-  const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }))
-  const link = document.createElement('a')
-  link.href = url
-  link.download = filename
-  link.click()
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  await exportCsv(filename, '\uFEFF' + csv)
 }
 
 function download(days: Day[]) {
   const columns = ['business_date', 'cash_paise', 'upi_paise', 'expense_paise', 'cash_at_close_paise', 'counted_cash_paise', 'closing_notes'] as const
-  downloadCsv([...columns], days.map((day) => columns.map((key) => day[key])), 'nammacable-collections.csv')
+  return downloadCsv([...columns], days.map((day) => columns.map((key) => day[key])), 'nammacable-collections.csv')
 }
 
 async function loadBillReport(from: string, to: string, group: string): Promise<BillReport[]> {
@@ -132,7 +128,7 @@ export function Reports({ t }: { t: Copy }) {
         <label>{t('From', 'முதல்')}<Input type="date" name="from" defaultValue={range.from} required /></label>
         <label>{t('Through', 'வரை')}<Input type="date" name="to" defaultValue={range.to} max={businessDate()} required /></label>
         <div className="settings-buttons"><Button type="submit">{t('Apply dates', 'தேதிகளைப் பயன்படுத்து')}</Button>
-          <Button className="secondary" disabled={loading || !days.length} onClick={() => download(days)}>{t('Export CSV', 'CSV ஏற்றுமதி')}</Button></div>
+          <Button className="secondary" disabled={loading || !days.length} onClick={() => void download(days).catch(() => setError(t('Could not share the CSV.', 'CSV கோப்பைப் பகிர முடியவில்லை.')))}>{t('Export CSV', 'CSV ஏற்றுமதி')}</Button></div>
       </form>
       {loading && <p role="status">{t('Loading report…', 'அறிக்கை ஏற்றப்படுகிறது…')}</p>}
       {reportError && <p role="alert">{reportError}</p>}
@@ -162,12 +158,12 @@ export function Reports({ t }: { t: Copy }) {
       </strong> · {billRows.length} {t('bills', 'பில்கள்')}</p>}
       <Button className="secondary" disabled={billLoading || !!billError} onClick={() => {
         const rupees = (value: number) => value / 100
-        downloadCsv(['Group','Customer number','Customer name','Set-top box','Billing month','Billed on',
+        void downloadCsv(['Group','Customer number','Customer name','Set-top box','Billing month','Billed on',
           'Bill amount INR','Paid INR','Outstanding INR','Status','Net cash collected INR','Net UPI collected INR'],
           billRows.map((row) => [row.group_name,row.customer_number,row.customer_name,row.box_number,
             row.billing_month,row.billed_on,rupees(row.bill_paise),rupees(row.paid_paise),rupees(row.outstanding_paise),
             row.status,rupees(row.cash_in_range_paise),rupees(row.upi_in_range_paise)]),
-          `nammacable-customer-bills-${range.from}-to-${range.to}.csv`)
+          `nammacable-customer-bills-${range.from}-to-${range.to}.csv`).catch(() => setError(t('Could not share the CSV.', 'CSV கோப்பைப் பகிர முடியவில்லை.')))
       }}>{t('Download customer bill CSV', 'வாடிக்கையாளர் பில் CSV பதிவிறக்கு')}</Button>
     </article>
     {error && <p role="alert">{error}</p>}{message && <p role="status">{message}</p>}

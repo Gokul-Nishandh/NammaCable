@@ -1,8 +1,11 @@
 import { rpc } from '../_shared/rpc.ts'
 import { signedByMeta } from '../_shared/signature.mjs'
 
+const stopWords = new Set(['stop', 'unsubscribe', 'opt out', 'நிறுத்து'])
+
 type Notification = {
   metadata?: { phone_number_id?: string }
+  messages?: { id: string; from: string; type: string; text?: { body?: string } }[]
   statuses?: { id: string; status: string; timestamp: string; biz_opaque_callback_data?: string }[]
 }
 
@@ -30,6 +33,12 @@ Deno.serve(async (request) => {
         const notification: Notification = change.value ?? {}
         const phone = notification.metadata?.phone_number_id
         if (!phone || !/^[0-9]+$/.test(phone)) continue
+        for (const message of notification.messages ?? []) {
+          const text = message.text?.body?.trim().toLowerCase()
+          if (message.type === 'text' && text && stopWords.has(text)) {
+            await rpc('record_whatsapp_opt_out', { p_phone_id: phone, p_message_id: message.id, p_sender_digits: message.from })
+          }
+        }
         for (const status of notification.statuses ?? []) {
           const occurredAt = new Date(Number(status.timestamp) * 1000)
           if (!status.id || !Number.isFinite(occurredAt.getTime())) continue
