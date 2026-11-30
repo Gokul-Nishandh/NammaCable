@@ -27,7 +27,7 @@ export function AccessForm({ t, recovery, finishRecovery, enterPreview, preferen
 
     void run(async () => {
       if (!supabase) {
-        if (username !== 'gokul' || password !== 'admin') throw new Error('Invalid preview login')
+        if (!import.meta.env.DEV || username !== 'admin' || password !== 'admin@123') throw new Error('Invalid preview login')
         enterPreview()
         return
       }

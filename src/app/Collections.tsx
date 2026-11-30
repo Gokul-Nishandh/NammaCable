@@ -1,3 +1,4 @@
+import { ErrorToast } from './ErrorToast'
 import { useSearchParams } from 'react-router'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -42,6 +43,17 @@ export function Collections({ t }: { t: Copy }) {
   const [loadedQuery, setLoadedQuery] = useState<string>()
   const [searchError, setSearchError] = useState('')
   const [refresh, setRefresh] = useState(0)
+  const [groups, setGroups] = useState<string[]>([])
+
+  useEffect(() => {
+    let current = true
+    void supabase!.from('customer_groups').select('name').order('name').then(({ data, error }) => {
+      if (!current) return
+      if (error) setError(t('Could not load groups. You can still save a customer without a group.', 'குழுக்களை ஏற்ற முடியவில்லை. குழு இல்லாமலும் வாடிக்கையாளரைச் சேமிக்கலாம்.'))
+      else setGroups(data.map((group) => group.name))
+    })
+    return () => { current = false }
+  }, [refresh, t])
   const search = query.trim()
 
   useEffect(() => {
@@ -77,10 +89,15 @@ export function Collections({ t }: { t: Copy }) {
     const fields = new FormData(event.currentTarget)
     setBusy(true); setError(''); setMessage('')
     try {
-      const fee = String(fields.get('fee') || '')
+      const fee = String(fields.get('fee') || '').trim()
+      const enteredPhone = String(fields.get('phone') || '').replace(/[ ().-]/g, '')
+      const phone = /^[6-9]\d{9}$/.test(enteredPhone) ? '+91' + enteredPhone : enteredPhone
+      if (phone && !/^\+[1-9]\d{7,14}$/.test(phone)) {
+        throw new Error(t('Enter a 10-digit Indian mobile number or include the country code.', '10 இலக்க இந்திய கைபேசி எண்ணை அல்லது நாட்டுக் குறியீட்டுடன் எண்ணை உள்ளிடவும்.'))
+      }
       const changes = { display_name: String(fields.get('name')).trim(), monthly_fee_paise: fee ? paise(fee) : null,
         preferred_method: String(fields.get('method')), active: fields.get('active') === 'on',
-        phone_e164: String(fields.get('phone')).trim() || null, service_address: String(fields.get('address')).trim() || null,
+        phone_e164: phone || null, service_address: String(fields.get('address')).trim() || null,
         route_group: String(fields.get('group')).trim() || null, box_number: String(fields.get('box')).trim().toUpperCase() || null,
         messaging_locale: String(fields.get('locale')) }
       const { active, ...profile } = changes
@@ -90,6 +107,9 @@ export function Collections({ t }: { t: Copy }) {
             ...profile, customer_number: Number(fields.get('number')),
           })
       const { data, error } = await request.select().single()
+      if (error?.code === '23505') {
+        throw new Error(t('That customer number or set-top box number is already in use.', 'இந்த வாடிக்கையாளர் எண் அல்லது பெட்டி எண் ஏற்கனவே பயன்பாட்டில் உள்ளது.'))
+      }
       if (error) throw error
       setSelected(data as Customer); setEditing(false); setRefresh((value) => value + 1)
       setMessage(t('Customer saved.', 'வாடிக்கையாளர் சேமிக்கப்பட்டார்.'))
@@ -114,9 +134,26 @@ export function Collections({ t }: { t: Copy }) {
       <Button disabled={busy} onClick={() => { setSelected(undefined); setEditing(true) }}>{t('Add customer', 'வாடிக்கையாளரைச் சேர்')}</Button>
       <Button className="secondary" disabled={busy} onClick={generate}>{t('Generate current month bills', 'இந்த மாத பில்களை உருவாக்கு')}</Button>
     </div>
+    {editing && <form key={selected?.id ?? 'new'} className="form-stack ledger-panel" onSubmit={save}>
+      <h2>{selected ? t('Edit customer', 'வாடிக்கையாளரைத் திருத்து') : t('Add customer', 'வாடிக்கையாளரைச் சேர்')}</h2>
+      {!selected && <label>{t('Customer number', 'வாடிக்கையாளர் எண்')}<Input name="number" type="number" min="1" max="9007199254740991" required /></label>}
+      <label>{t('Name', 'பெயர்')}<Input name="name" defaultValue={selected?.display_name} required maxLength={160} /></label>
+      <label>{t('Monthly fee (₹)', 'மாதக் கட்டணம் (₹)')}<Input name="fee" inputMode="decimal" defaultValue={selected?.monthly_fee_paise ? selected.monthly_fee_paise / 100 : ''} /></label>
+      <label>{t('Phone with country code', 'நாட்டுக் குறியீட்டுடன் தொலைபேசி')}<Input name="phone" type="tel" placeholder="+91…" defaultValue={selected?.phone_e164 ?? ''} /></label>
+      <label>{t('Service address', 'சேவை முகவரி')}<Input name="address" maxLength={300} defaultValue={selected?.service_address ?? ''} /></label>
+      <label>{t('Group', 'குழு')}<select className="input" name="group" defaultValue={selected?.route_group ?? ''}>
+        <option value="">{t('No group', 'குழு இல்லை')}</option>
+        {[...new Set([...groups, ...(selected?.route_group ? [selected.route_group] : [])])].map((name) => <option key={name}>{name}</option>)}
+      </select></label>
+      <label>{t('Set-top box number', 'பெட்டி எண்')}<Input name="box" maxLength={40} defaultValue={selected?.box_number ?? ''} /></label>
+      <label>{t('Message language', 'செய்தி மொழி')}<select className="input" name="locale" defaultValue={selected?.messaging_locale ?? 'en'}><option value="en">English</option><option value="ta">தமிழ்</option></select></label>
+      <MethodField initial={selected?.preferred_method ?? 'cash'} t={t} />
+      {selected && <label><span><input type="checkbox" name="active" defaultChecked={selected.active} /> {t('Active', 'செயலில்')}</span></label>}
+      <div className="settings-buttons"><Button type="submit" disabled={busy}>{t('Save customer', 'சேமி')}</Button><Button className="secondary" disabled={busy} onClick={() => setEditing(false)}>{t('Cancel', 'ரத்து செய்')}</Button></div>
+    </form>}
     <CustomerImport t={t} onImported={() => setRefresh((value) => value + 1)} />
     {message && <p role="status">{message}</p>}
-    {error && <p role="alert">{error}</p>}
+    <ErrorToast message={error} dismiss={() => setError('')} t={t} />
     <label className="ledger-label">{t('Search by name, number, phone or box number', 'பெயர், எண், தொலைபேசி அல்லது பெட்டி எண்ணால் தேடவும்')}
       <Input type="search" value={query} onChange={(event) => setQuery(event.target.value)} />
     </label>
@@ -128,20 +165,6 @@ export function Collections({ t }: { t: Copy }) {
       </li>)}</ul> : <p>{t('No customers found.', 'வாடிக்கையாளர்கள் இல்லை.')}</p>}
     {customers.length === 100 && loadedQuery === search && <p>{t('Showing up to 100 results. Refine your search to find a specific customer.', '100 முடிவுகள் வரை காட்டப்படும். தேடலைச் சுருக்கவும்.')}</p>}
 
-    {editing && <form key={selected?.id ?? 'new'} className="form-stack ledger-panel" onSubmit={save}>
-      <h2>{selected ? t('Edit customer', 'வாடிக்கையாளரைத் திருத்து') : t('Add customer', 'வாடிக்கையாளரைச் சேர்')}</h2>
-      {!selected && <label>{t('Customer number', 'வாடிக்கையாளர் எண்')}<Input name="number" type="number" min="1" max="9007199254740991" required /></label>}
-      <label>{t('Name', 'பெயர்')}<Input name="name" defaultValue={selected?.display_name} required maxLength={160} /></label>
-      <label>{t('Monthly fee (₹)', 'மாதக் கட்டணம் (₹)')}<Input name="fee" inputMode="decimal" defaultValue={selected?.monthly_fee_paise ? selected.monthly_fee_paise / 100 : ''} /></label>
-      <label>{t('Phone with country code', 'நாட்டுக் குறியீட்டுடன் தொலைபேசி')}<Input name="phone" type="tel" placeholder="+91…" defaultValue={selected?.phone_e164 ?? ''} /></label>
-      <label>{t('Service address', 'சேவை முகவரி')}<Input name="address" maxLength={300} defaultValue={selected?.service_address ?? ''} /></label>
-      <label>{t('Route group', 'வழித்தடக் குழு')}<Input name="group" maxLength={80} defaultValue={selected?.route_group ?? ''} /></label>
-      <label>{t('Set-top box number', 'பெட்டி எண்')}<Input name="box" maxLength={40} defaultValue={selected?.box_number ?? ''} /></label>
-      <label>{t('Message language', 'செய்தி மொழி')}<select className="input" name="locale" defaultValue={selected?.messaging_locale ?? 'en'}><option value="en">English</option><option value="ta">தமிழ்</option></select></label>
-      <MethodField initial={selected?.preferred_method ?? 'cash'} t={t} />
-      {selected && <label><span><input type="checkbox" name="active" defaultChecked={selected.active} /> {t('Active', 'செயலில்')}</span></label>}
-      <div className="settings-buttons"><Button type="submit" disabled={busy}>{t('Save customer', 'சேமி')}</Button><Button className="secondary" disabled={busy} onClick={() => setEditing(false)}>{t('Cancel', 'ரத்து செய்')}</Button></div>
-    </form>}
     {selected && !editing && <CustomerLedger key={selected.id} customer={selected} refresh={refresh} onEdit={() => setEditing(true)} t={t} />}
   </section>
 }

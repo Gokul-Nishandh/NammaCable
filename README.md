@@ -11,7 +11,7 @@ npm.cmd ci
 npm.cmd run dev
 ```
 
-Open the URL printed by Vite. Without Supabase variables, use the sample-data preview with username **Gokul** and password **admin**. Save the prefilled business profile for **Cable TV admin** to reach the dashboard. The preview stores its profile in that browser and uses fictional customers. Use Settings to switch language and appearance. The example password belongs solely to the sample preview.
+Open the URL printed by Vite. Without Supabase variables, use the sample-data preview with username **admin** and password **admin@123** in the local Vite dev server. Save the prefilled business profile for **Cable TV admin** to reach the dashboard. The preview stores its profile in that browser and uses fictional customers. Use Settings to switch language and appearance. The example password belongs solely to the sample preview.
 
 ```powershell
 npm.cmd run typecheck

@@ -20,14 +20,14 @@
 }
 
 :root {
-  --primary: #087e9b;
-  --primary-hover: #086b83;
+  --primary: #90621f;
+  --primary-hover: #785018;
   --primary-foreground: #fff;
-  --brand: #103b49;
-  --highlight: #22d3ee;
-  --accent: #f5b942;
-  --brand-surface: #245463;
-  --brand-muted: #b9dce5;
+  --brand: #473522;
+  --highlight: var(--accent);
+  --accent: #eac47a;
+  --brand-surface: #634b31;
+  --brand-muted: #f2dcad;
   --color-paid: #16a34a;
   --color-unpaid: #e85d68;
   --color-partial: var(--accent);
@@ -35,12 +35,14 @@
 
 :root {
   color-scheme: light;
-  --background: #f3f7f8;
+  --light-background: #faf7f0;
+  --dark-background: #1b1813;
+  --dark-surface: #30291f;
   --surface: white;
   --text: var(--brand);
-  --muted: #526873;
-  --border: #dce7eb;
-  --selected: #ddf2f6;
+  --muted: #6e5d49;
+  --border: #e7dcc8;
+  --selected: #f3e7cb;
   font-family: Inter, 'Noto Sans Tamil', system-ui, sans-serif;
 }
 
@@ -50,13 +52,13 @@
 }
 
 :root {
-  --page: light-dark(var(--background), #101e26);
-  --panel: light-dark(var(--surface), #192d38);
-  --ink: light-dark(var(--text), #eaf4f7);
-  --hint: light-dark(var(--muted), #abc3cd);
-  --line: light-dark(var(--border), #34505e);
-  --active: light-dark(var(--selected), #234653);
-  --focus: light-dark(var(--primary-hover), #67e8f9);
+  --page: light-dark(var(--light-background), var(--dark-background));
+  --panel: light-dark(var(--surface), var(--dark-surface));
+  --ink: light-dark(var(--text), #fbf1e1);
+  --hint: light-dark(var(--muted), #d9c6ac);
+  --line: light-dark(var(--border), #655640);
+  --active: light-dark(var(--selected), #4d3c26);
+  --focus: light-dark(var(--primary-hover), var(--accent));
 }
 
 body { margin: 0; background: var(--page); color: var(--ink); }
@@ -185,3 +187,10 @@ h2 { margin: 0 0 .6rem; font-size: 1.13rem; font-weight: 700; }
 .report-table table { width: 100%; border-collapse: collapse; text-align: start; }
 .report-table th, .report-table td { text-align: start; padding: .6rem; border-bottom: 1px solid var(--line); }
 .ledger-panel summary { cursor: pointer; font-weight: 650; }
+
+.operation-picker { position: fixed; margin: auto; width: min(92vw, 28rem); max-height: 85dvh; padding: 1.25rem; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); color: var(--ink); }
+.operation-picker::backdrop { background: rgb(0 0 0 / 55%); }
+.operation-picker .button { justify-content: flex-start; text-align: start; }
+.error-toast { position: fixed; z-index: 20; inset: auto 1rem 6rem auto; display: flex; gap: .75rem; align-items: center; max-width: min(28rem, calc(100vw - 2rem)); padding: .75rem; border: 1px solid var(--color-unpaid); border-radius: 12px; background: var(--panel); box-shadow: 0 8px 22px rgb(0 0 0 / 22%); }
+.error-toast p { color: var(--ink); }
+[hidden] { display: none !important; }

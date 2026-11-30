@@ -1,3 +1,4 @@
+import { PreviewOperations } from './PreviewOperations'
 import { BillingAutomation } from './BillingAutomation'
 ﻿import { useEffect, useState } from 'react'
 import { ChartColumn, House, Radio, Settings, Users, Fingerprint } from 'lucide-react'
@@ -155,8 +156,8 @@ export function App() {
         {preview && <p className="preview-note">{t('Phone preview · Sample data', 'கைபேசி முன்னோட்டம் · மாதிரித் தரவு')}</p>}
         <Routes>
           <Route path="/" element={<Dashboard workspace={profile} t={t} preview={preview} />} />
-          <Route path="/customers" element={preview ? <CustomersPreview preview t={t} /> : <Collections t={t} />} />
-          <Route path="/operations" element={preview ? <section><h1>{messages.operations}</h1><p>{t('Connect Supabase to use operations.', 'செயல்பாடுகளைப் பயன்படுத்த Supabase இணைக்கவும்.')}</p></section> : <Operations t={t} workspace={profile} />} />
+          <Route path="/customers" element={preview ? <CustomersPreview t={t} /> : <Collections t={t} />} />
+          <Route path="/operations" element={preview ? <PreviewOperations t={t} /> : <Operations t={t} workspace={profile} />} />
           <Route path="/reports" element={preview ? <section><h1>{messages.reports}</h1><p>{t('Connect Supabase to view live reports.', 'அறிக்கைகளைப் பார்க்க Supabase இணைக்கவும்.')}</p></section> : <Reports t={t} />} />
           <Route path="/settings" element={<section className="settings-panel">
             <h1>{messages.settings}</h1>{preferences}
