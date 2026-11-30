@@ -12,6 +12,15 @@ declare
   v_day record;
 begin
   select id into strict v_customer from public.customers where customer_number = 1;
+  begin
+    insert into public.customers (customer_number, display_name) values (99, 'New customer'), (1, 'Duplicate customer');
+    raise exception 'Duplicate customer accepted';
+  exception when unique_violation then null;
+  end;
+  if exists (select 1 from public.customers where customer_number = 99) then
+    raise exception 'Failed customer batch committed partially';
+  end if;
+
   update public.customers set phone_e164 = '+919000000001' where id = v_customer;
   perform public.set_whatsapp_consent(v_customer, true, 'Written consent');
   if (select count(*) from public.whatsapp_contacts) <> 1 then

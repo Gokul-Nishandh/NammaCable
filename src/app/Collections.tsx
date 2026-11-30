@@ -4,6 +4,7 @@ import type { FormEvent } from 'react'
 import { Button, Input } from '../components/ui'
 import { supabase } from '../lib/supabase'
 import type { Copy } from './workspace'
+import { CustomerImport } from './CustomerImport'
 
 type Customer = { id: string; customer_number: number; display_name: string; monthly_fee_paise: number | null; preferred_method: 'cash' | 'upi'; active: boolean; phone_e164: string | null; service_address: string | null; route_group: string | null; box_number: string | null; messaging_locale: string }
 type Bill = { id: string; billing_month: string; total_paise: number; outstanding_paise: number; status: string }
@@ -113,6 +114,7 @@ export function Collections({ t }: { t: Copy }) {
       <Button disabled={busy} onClick={() => { setSelected(undefined); setEditing(true) }}>{t('Add customer', 'வாடிக்கையாளரைச் சேர்')}</Button>
       <Button className="secondary" disabled={busy} onClick={generate}>{t('Generate current month bills', 'இந்த மாத பில்களை உருவாக்கு')}</Button>
     </div>
+    <CustomerImport t={t} onImported={() => setRefresh((value) => value + 1)} />
     {message && <p role="status">{message}</p>}
     {error && <p role="alert">{error}</p>}
     <label className="ledger-label">{t('Search by name, number, phone or box number', 'பெயர், எண், தொலைபேசி அல்லது பெட்டி எண்ணால் தேடவும்')}

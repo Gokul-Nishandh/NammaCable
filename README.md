@@ -57,7 +57,7 @@ DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres ./scripts/t
 
 ## Operations and reporting
 
-- In Customers, set the service address, route group, box number, international phone number and message language. The box number is unique within each owner workspace.
+- In Customers, set the service address, route group, box number, international phone number and message language. The box number is unique within each owner workspace. Use the CSV template to preview and import up to 500 new customers in one transaction. Existing customer or box numbers reject the whole batch.
 - In Operations, record permission before opening WhatsApp reminders, individual announcements, or receipts for that customer. Changing the number requires new consent. Sending takes place in WhatsApp. Provider credentials, approved Meta templates and a verified webhook are required for automated messaging.
 - Use Collection Walk to filter customers with balances by route and open the payment screen. Record promises, complaints, and route outages in Service cases.
 - Reports groups cash, UPI movements and expenses by Asia/Kolkata business date. Reversals are signed movements on their own dates. CSV amounts are integer paise. Cash closing preserves the ledger value at closing time alongside counted cash and discrepancy notes.
