@@ -1,5 +1,7 @@
 # NammaCable · நம்ம கேபிள்
 
+[Open NammaCable on Vercel](https://namma-cable.vercel.app/)
+
 Mobile-first cable TV operations and collections software for a Tamil- and English-speaking operator.
 
 ## Run locally
