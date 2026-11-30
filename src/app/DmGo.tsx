@@ -1,4 +1,5 @@
-﻿import { useEffect, useState, type FormEvent } from 'react'
+import { copyText, nativeAndroid, openExternal } from '../lib/platform'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Button, Input } from '../components/ui'
 import { supabase } from '../lib/supabase'
 import type { Copy } from './workspace'
@@ -58,7 +59,7 @@ export function DmGo({ t, customer }: { t: Copy; customer?: { id: string; box_nu
   return <>
     {customer?.box_number && <><p>{customer.box_number}</p><Button onClick={async () => {
       try {
-        await navigator.clipboard.writeText(customer.box_number!)
+        await copyText(customer.box_number!)
         setMessage(t('Box number copied.', 'பெட்டி எண் நகலெடுக்கப்பட்டது.'))
         if (ready) await record('copy_box_number', customer.id)
       } catch {
@@ -71,7 +72,13 @@ export function DmGo({ t, customer }: { t: Copy; customer?: { id: string; box_nu
       </label>
       <Button type="submit" disabled={saving}>{t('Save portal address', 'இணைய முகவரியைச் சேமி')}</Button>
     </form>}
-    {portal && <a className="button secondary" href={portal} target="_blank" rel="noreferrer" onClick={() => void record('open_portal', customer?.id)}>
+    {portal && <a className="button secondary" href={portal} target="_blank" rel="noreferrer" onClick={(event) => {
+      if (nativeAndroid) {
+        event.preventDefault()
+        void openExternal(portal).then(() => record('open_portal', customer?.id))
+          .catch(() => setMessage(t('Could not open the portal.', 'இணையதளத்தைத் திறக்க முடியவில்லை.')))
+      } else void record('open_portal', customer?.id)
+    }}>
       {t('Open distributor portal', 'விநியோகஸ்தர் இணையதளத்தைத் திற')}
     </a>}
     {message && <p role="status">{message}</p>}

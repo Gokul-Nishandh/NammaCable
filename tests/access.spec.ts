@@ -53,6 +53,10 @@ test('preview login, onboarding, navigation and preferences', async ({ page }) =
   await expect(page.getByRole('heading', { name: '\u0baa\u0bbf\u0bb2\u0bcd \u0ba4\u0bbe\u0ba9\u0bbf\u0baf\u0b95\u0bcd\u0b95\u0bae\u0bcd' })).toBeVisible()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(await page.evaluate(() => window.innerWidth))
+  await page.context().setOffline(true)
+  await expect(page.locator('.network-banner')).toBeVisible()
+  await page.context().setOffline(false)
+  await expect(page.locator('.network-banner')).toHaveCount(0)
 })
 
 test('Supabase owner, recovery, passkey and row isolation', async ({ page, context }, info) => {

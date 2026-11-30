@@ -1,3 +1,5 @@
+import { nativeAndroid, openExternal } from '../lib/platform'
+import { whatsappCampaignsEnabled } from './Communication'
 import { OperationPicker, operationChoices } from './OperationPicker'
 import { ErrorToast } from './ErrorToast'
 import { DmGo } from './DmGo'
@@ -98,6 +100,12 @@ export function Operations({ t, workspace }: { t: Copy; workspace: Workspace }) 
   const reminderText = reminder + pending.map((bill) => bill.billing_month.slice(0, 7) + ' · ' + money(bill.outstanding_paise)).join('\n')
     + '\n' + (contact?.messaging_locale === 'ta' ? 'மொத்தம் ' : 'Total ') + money(pending.reduce((sum, bill) => sum + bill.outstanding_paise, 0)) + signature
   const whatsapp = (text: string) => 'https://wa.me/' + contact?.phone_e164.slice(1) + '?text=' + encodeURIComponent(text)
+  function openWhatsApp(event: React.MouseEvent<HTMLAnchorElement>) {
+    if (!nativeAndroid) return
+    event.preventDefault()
+    void openExternal(event.currentTarget.href).catch(() =>
+      setError(t('Could not open WhatsApp.', 'வாட்ஸ்அப்பைத் திறக்க முடியவில்லை.')))
+  }
   const customerOptions = customers.map((customer) => <option key={customer.id} value={customer.id}>#{customer.customer_number} · {customer.display_name}</option>)
 
   return <section className="ledger">
@@ -110,6 +118,7 @@ export function Operations({ t, workspace }: { t: Copy; workspace: Workspace }) 
     {loadError && <p><Button onClick={() => setRevision((value) => value + 1)}>{t('Retry', 'மீண்டும் முயலவும்')}</Button></p>}
     {!ready && !loadError && <p role="status">{t('Loading operations…', 'செயல்பாடுகள் ஏற்றப்படுகின்றன…')}</p>}
     <ErrorToast message={error || loadToast} dismiss={() => { setError(''); setLoadToast('') }} t={t} />{message && <p role="status">{message}</p>}
+    {whatsappCampaignsEnabled && <Link className="button secondary" to={customerId ? '/communication?customer=' + customerId : '/communication'}>{t('Communication Centre', 'தகவல் தொடர்பு மையம்')}</Link>}
     {ready && !loadError && <>
       {(operation === 'reminders' || operation === 'announcements' || operation === 'dm-go') &&
         <label className="ledger-label">{t('Customer', 'வாடிக்கையாளர்')}<select ref={selection} className="input" value={customerId} onChange={(event) => { setCustomerId(event.target.value); setNotice('') }}>
@@ -126,11 +135,11 @@ export function Operations({ t, workspace }: { t: Copy; workspace: Workspace }) 
           <Button type="submit" disabled={busy}>{t('Save consent', 'ஒப்புதலைச் சேமி')}</Button>
         </form>}
         {selected && !selected.phone_e164 && <p>{t('Add a phone number in Customers first.', 'முதலில் வாடிக்கையாளர் தொலைபேசி எண்ணைச் சேர்க்கவும்.')}</p>}
-        {operation === 'reminders' && contact && !busy && pending.length > 0 && <><p className="message-preview">{reminderText}</p><a className="button secondary" href={whatsapp(reminderText)} target="_blank" rel="noreferrer">{t('Open reminder in WhatsApp', 'நினைவூட்டலை வாட்ஸ்அப்பில் திற')}</a></>}
+        {operation === 'reminders' && contact && !busy && pending.length > 0 && <><p className="message-preview">{reminderText}</p><a className="button secondary" href={whatsapp(reminderText)} target="_blank" rel="noreferrer" onClick={openWhatsApp}>{t('Open reminder in WhatsApp', 'நினைவூட்டலை வாட்ஸ்அப்பில் திற')}</a></>}
         <div hidden={operation !== 'announcements'} className="form-stack">
           <h2>{t('Individual announcement', 'தனிப்பட்ட அறிவிப்பு')}</h2>
           {contact ? <><label>{t('Message', 'செய்தி')}<textarea className="input" maxLength={1000} value={notice} onChange={(event) => setNotice(event.target.value)} /></label>
-            {notice.trim() && !busy && <a className="button secondary" href={whatsapp(notice.trim() + signature)} target="_blank" rel="noreferrer">{t('Open announcement in WhatsApp', 'அறிவிப்பை வாட்ஸ்அப்பில் திற')}</a>}</> : <p>{t('Choose a customer with active WhatsApp consent.', 'வாட்ஸ்அப் ஒப்புதல் உள்ள வாடிக்கையாளரைத் தேர்வு செய்யவும்.')}</p>}
+            {notice.trim() && !busy && <a className="button secondary" href={whatsapp(notice.trim() + signature)} target="_blank" rel="noreferrer" onClick={openWhatsApp}>{t('Open announcement in WhatsApp', 'அறிவிப்பை வாட்ஸ்அப்பில் திற')}</a>}</> : <p>{t('Choose a customer with active WhatsApp consent.', 'வாட்ஸ்அப் ஒப்புதல் உள்ள வாடிக்கையாளரைத் தேர்வு செய்யவும்.')}</p>}
         </div>
       </article>
       <article className="ledger-panel" hidden={operation !== 'dm-go'}>
