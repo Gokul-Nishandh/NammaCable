@@ -1,3 +1,4 @@
+import { whatsappCampaignsEnabled } from './Communication'
 import { OperationPicker, operationChoices } from './OperationPicker'
 import { ErrorToast } from './ErrorToast'
 import { DmGo } from './DmGo'
@@ -110,6 +111,7 @@ export function Operations({ t, workspace }: { t: Copy; workspace: Workspace }) 
     {loadError && <p><Button onClick={() => setRevision((value) => value + 1)}>{t('Retry', 'மீண்டும் முயலவும்')}</Button></p>}
     {!ready && !loadError && <p role="status">{t('Loading operations…', 'செயல்பாடுகள் ஏற்றப்படுகின்றன…')}</p>}
     <ErrorToast message={error || loadToast} dismiss={() => { setError(''); setLoadToast('') }} t={t} />{message && <p role="status">{message}</p>}
+    {whatsappCampaignsEnabled && <Link className="button secondary" to="/communication">{t('Communication Centre', 'தகவல் தொடர்பு மையம்')}</Link>}
     {ready && !loadError && <>
       {(operation === 'reminders' || operation === 'announcements' || operation === 'dm-go') &&
         <label className="ledger-label">{t('Customer', 'வாடிக்கையாளர்')}<select ref={selection} className="input" value={customerId} onChange={(event) => { setCustomerId(event.target.value); setNotice('') }}>

@@ -1,3 +1,4 @@
+import { Communication, whatsappCampaignsEnabled } from './Communication'
 import { PreviewOperations } from './PreviewOperations'
 import { BillingAutomation } from './BillingAutomation'
 ﻿import { useEffect, useState } from 'react'
@@ -173,6 +174,7 @@ export function App() {
           <Route path="/" element={<Dashboard workspace={profile} t={t} preview={preview} />} />
           <Route path="/customers" element={preview ? <CustomersPreview t={t} /> : <Collections t={t} />} />
           <Route path="/operations" element={preview ? <PreviewOperations t={t} /> : <Operations t={t} workspace={profile} />} />
+          {!preview && whatsappCampaignsEnabled && <Route path="/communication" element={<Communication t={t} />} />}
           <Route path="/reports" element={preview ? <section><h1>{messages.reports}</h1><p>{t('Connect Supabase to view live reports.', 'அறிக்கைகளைப் பார்க்க Supabase இணைக்கவும்.')}</p></section> : <Reports t={t} />} />
           <Route path="/settings" element={<section className="settings-panel">
             <h1>{messages.settings}</h1>{preferences}

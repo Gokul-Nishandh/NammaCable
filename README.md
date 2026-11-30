@@ -101,10 +101,20 @@ After `scripts/test-billing.sh` and `scripts/test-operations.sql`, run `psql "$D
 
 For the hosted baseline, use a clean checkout of verified `main`. Match the linked project to `VITE_SUPABASE_URL`, verify a recovery point, inspect `supabase migration list --linked`, and preview `supabase db push --linked --dry-run`. After the baseline migrations and hosted checks pass, build using `npm.cmd run build:hosted` and publish the resulting `dist` through the existing private Site. Smoke-test owner sign-in and a reversible test collection.
 
-The Phase 4 branch installs no scheduler, provider secrets, or WhatsApp sender. The four existing Vite variables are sufficient for the frontend. Any future provider token or webhook secret belongs in backend configuration and must never use a `VITE_` prefix.
+
 
 ## Monthly billing and customer report
 
 The hosted scheduler checks billing daily at midnight India time, so it can catch up after a missed run. Workspaces with automatic billing on and billing day set to 1 get one run per month. Eligible customers have an active account and a monthly fee. Run `scripts/configure-monthly-billing.sql` as the hosted database administrator to configure the job. Enable billing for the intended workspace under Settings. Check job history in Supabase Cron and billing runs in the app.
 
 Reports defaults to the first of the current month through today, India time. The customer bill CSV includes bills issued or touched by payment or reversal activity during the selected dates. Payment status and outstanding amounts reflect transactions through the end date. Cash and UPI columns show net collections in the selected range. Use the group dropdown to filter, or export all groups in group order. The daily collections CSV remains available for expense and cash-closing reconciliation.
+
+### WhatsApp staging and activation
+
+1. Use a separate Supabase staging project. Apply all migrations and verify the existing billing and operations suites, then run `scripts/test-automation.sql`, `scripts/test-whatsapp-campaigns.sql` and `scripts/test-whatsapp-dispatch.sql` against the same test fixture database. Run `node --test scripts/test-whatsapp-signature.mjs`.
+2. Deploy `automation-worker` and `whatsapp-webhook` to staging. Keep `AUTOMATION_BILLING_ENABLED`, `AUTOMATION_WHATSAPP_ENABLED` and `AUTOMATION_REMINDERS_ENABLED` off by default. The worker requires an `AUTOMATION_WORKER_SECRET` bearer token. The webhook verifies `WHATSAPP_APP_SECRET` against request bytes and uses a separate `WHATSAPP_WEBHOOK_VERIFY_TOKEN` during subscription.
+3. Configure Meta's test phone number and test recipients in staging. Set `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` and the supported `WHATSAPP_GRAPH_VERSION` in Edge Function secrets. Provision the matching owner account in `whatsapp_accounts`. Record provider-approved English and Tamil template names and verified cost ceilings in `whatsapp_templates`. The first sender contract uses one positional body text parameter and no other dynamic components.
+4. Test delivery, read receipts, cancellation, revoked consent, exhausted budget and a lost provider response with test contacts. Verify usage and recipient consent before enabling the account. In Supabase Cron call the worker endpoint with its bearer token held in Vault. Use a short interval for the worker and start with the feature switches off. Enable and verify billing and messaging independently in staging.
+5. Review and merge before deployment. Apply the verified migrations to production from the approved commit, run the hosted checks, deploy the exact hosted build to the private Site, and smoke-test the owner workflows. Leave the automation flags off until production credentials and checks are verified. Keep manual WhatsApp handoff available throughout rollout.
+
+The worker reserves the approved cost ceiling before dispatch. Ambiguous responses retain the reservation for reconciliation. Stop future sends by disabling the messaging feature switch or the owner account. An already dispatched message may still be delivered.
