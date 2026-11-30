@@ -24,6 +24,13 @@ const navigation = [
   { path: '/settings', label: 'settings', icon: Settings },
 ] as const
 const themes = ['system', 'light', 'dark'] as const
+const palettes = [
+  ['amber', 'Amber', 'அம்பர்'],
+  ['ocean', 'Ocean', 'கடல் நீலம்'],
+  ['forest', 'Forest', 'காட்டுப் பச்சை'],
+  ['plum', 'Plum', 'ஊதா'],
+  ['slate', 'Slate', 'சாம்பல் நீலம்'],
+] as const
 type Theme = (typeof themes)[number]
 const preview = !supabase
 
@@ -34,6 +41,14 @@ function previewWorkspace(): Workspace | null {
 
 export function App() {
   const [language, setLanguage] = useState<Language>(() => localStorage.getItem('language') === 'ta' ? 'ta' : 'en')
+  const [palette, setPalette] = useState(() => {
+    const saved = localStorage.getItem('nammacable.palette')
+    return palettes.find(([id]) => id === saved)?.[0] ?? 'amber'
+  })
+  useEffect(() => {
+    document.documentElement.dataset.palette = palette
+    localStorage.setItem('nammacable.palette', palette)
+  }, [palette])
   const [theme, setTheme] = useState<Theme>(() => {
     const saved = localStorage.getItem('theme')
     return saved === 'light' || saved === 'dark' ? saved : 'system'
@@ -161,6 +176,10 @@ export function App() {
           <Route path="/reports" element={preview ? <section><h1>{messages.reports}</h1><p>{t('Connect Supabase to view live reports.', 'அறிக்கைகளைப் பார்க்க Supabase இணைக்கவும்.')}</p></section> : <Reports t={t} />} />
           <Route path="/settings" element={<section className="settings-panel">
             <h1>{messages.settings}</h1>{preferences}
+            <label>{t('Colour theme', 'வண்ணத் தீம்')} <select value={palette} onChange={(event) => {
+              const next = palettes.find(([id]) => id === event.target.value)
+              if (next) setPalette(next[0])
+            }}>{palettes.map(([id, en, ta]) => <option key={id} value={id}>{t(en, ta)}</option>)}</select></label>
             <h2>{t('Business profile', 'வணிக விவரங்கள்')}</h2>
             <WorkspaceForm initial={profile} t={t} save={save} />
             <BillingAutomation t={t} />

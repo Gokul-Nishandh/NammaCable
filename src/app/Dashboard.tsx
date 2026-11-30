@@ -32,7 +32,7 @@ export function Dashboard({ workspace, preview, t }: { workspace: Workspace; pre
   const month = new Intl.DateTimeFormat(t('en-IN', 'ta-IN'), { month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' }).format(new Date())
   return (
     <div className="dashboard">
-      <header className="greeting"><div><h1>{t('Welcome', 'வரவேற்கிறோம்')}, {workspace.operator_name}!</h1><p>{workspace.network_name} · {month}</p></div><span className="avatar">{Array.from(workspace.operator_name)[0]}</span></header>
+      <header className="greeting"><div><h1>{t('Welcome', 'வரவேற்கிறோம்')}, {workspace.network_name} · {workspace.operator_name}</h1><p>{month}</p></div><span className="avatar">{Array.from(workspace.operator_name)[0]}</span></header>
       <article className="collection-card">
         <div><p>{t('This month’s collection', 'இந்த மாத வசூல்')}</p><strong>{preview ? '₹200' : summary ? money(summary.received_paise) : '—'}</strong></div>
         <div className="collection-meta"><span>{preview ? '₹1,050' : summary ? money(summary.billed_paise) : '—'} {t('billed this month', 'இந்த மாத பில் தொகை')}</span><strong>{summary || preview ? progress + '% ' + t('allocated', 'ஒதுக்கப்பட்டது') : '—'}</strong></div>
@@ -40,7 +40,7 @@ export function Dashboard({ workspace, preview, t }: { workspace: Workspace; pre
       </article>
       {failed && <p role="alert">{t('Collection totals are unavailable. Reload to try again.', 'வசூல் மொத்தம் கிடைக்கவில்லை. மீண்டும் ஏற்றவும்.')}</p>}
       <div className="metrics">
-        <article><span className="action-icon"><Users size={20} /></span><strong>{preview ? '4' : summary?.active_customers ?? '—'}</strong><p>{t('Active customers', 'செயலில் உள்ள வாடிக்கையாளர்கள்')}</p></article>
+        <Link className="metric-link" to="/customers"><span className="action-icon"><Users size={20} /></span><strong>{preview ? '4' : summary?.active_customers ?? '—'}</strong><p>{t('Active customers', 'செயலில் உள்ள வாடிக்கையாளர்கள்')}</p></Link>
         <article><span className="action-icon"><Wallet size={20} /></span><strong>{preview ? '₹1,800' : summary ? money(summary.pending_paise) : '—'}</strong><p>{t('Total pending', 'மொத்த நிலுவை')}</p></article>
       </div>
       <div><h2>{t('Quick actions', 'விரைவு செயல்கள்')}</h2>

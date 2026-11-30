@@ -3,7 +3,7 @@ import { Button, Input } from '../components/ui'
 import { supabase } from '../lib/supabase'
 import type { Copy } from './workspace'
 
-const defaults = { enabled: false, billing_day: 5, grace_days: 5 }
+const defaults = { enabled: false, billing_day: 1, grace_days: 5 }
 type Run = { billing_month: string; bills_created: number }
 
 export function BillingAutomation({ t }: { t: Copy }) {

@@ -102,3 +102,9 @@ After `scripts/test-billing.sh` and `scripts/test-operations.sql`, run `psql "$D
 For the hosted baseline, use a clean checkout of verified `main`. Match the linked project to `VITE_SUPABASE_URL`, verify a recovery point, inspect `supabase migration list --linked`, and preview `supabase db push --linked --dry-run`. After the baseline migrations and hosted checks pass, build using `npm.cmd run build:hosted` and publish the resulting `dist` through the existing private Site. Smoke-test owner sign-in and a reversible test collection.
 
 The Phase 4 branch installs no scheduler, provider secrets, or WhatsApp sender. The four existing Vite variables are sufficient for the frontend. Any future provider token or webhook secret belongs in backend configuration and must never use a `VITE_` prefix.
+
+## Monthly billing and customer report
+
+The hosted scheduler checks billing daily at midnight India time, so it can catch up after a missed run. Workspaces with automatic billing on and billing day set to 1 get one run per month. Eligible customers have an active account and a monthly fee. Run `scripts/configure-monthly-billing.sql` as the hosted database administrator to configure the job. Enable billing for the intended workspace under Settings. Check job history in Supabase Cron and billing runs in the app.
+
+Reports defaults to the first of the current month through today, India time. The customer bill CSV includes bills issued or touched by payment or reversal activity during the selected dates. Payment status and outstanding amounts reflect transactions through the end date. Cash and UPI columns show net collections in the selected range. Use the group dropdown to filter, or export all groups in group order. The daily collections CSV remains available for expense and cash-closing reconciliation.

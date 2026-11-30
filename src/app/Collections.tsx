@@ -240,6 +240,7 @@ function CustomerLedger({ customer, refresh, onEdit, t }: { customer: Customer; 
     finally { setBusy(false) }
   }
 
+  const [openBill, setOpenBill] = useState<string>()
   const outstanding = bills.filter((bill) => bill.outstanding_paise > 0)
   const visibleBills = bills.filter((bill) => bill.billing_month.startsWith(year))
   const activeReceipt = payments.find((payment) => payment.receipts?.id === receipt)
@@ -268,9 +269,17 @@ function CustomerLedger({ customer, refresh, onEdit, t }: { customer: Customer; 
         <ul className="billing-months">{Array.from({ length: 12 }, (_, index) => {
           const date = year + '-' + String(index + 1).padStart(2, '0') + '-01'
           const bill = visibleBills.find((item) => item.billing_month === date)
-          return <li key={date}><strong>{monthLabel(date)}</strong><span>{bill ? statuses[bill.status] : t('Unbilled', 'பில் இல்லை')}</span>
-            {bill && <span>{money(bill.outstanding_paise)} {t('due', 'நிலுவை')} / {money(bill.total_paise)}</span>}
-            {bill && bill.outstanding_paise > 0 && <Button className="secondary" disabled={busy} onClick={() => fillPayment(bill)}>{t('Pay balance', 'நிலுவையைச் செலுத்து')}</Button>}</li>
+          return <li key={date} data-bill-status={bill?.status}>
+            {bill ? <button type="button" className="bill-tile" disabled={busy}
+              aria-expanded={bill.outstanding_paise === 0 ? openBill === bill.id : undefined}
+              onClick={() => bill.outstanding_paise > 0 ? fillPayment(bill) : setOpenBill(openBill === bill.id ? undefined : bill.id)}>
+              <strong>{monthLabel(date)}</strong><span>{statuses[bill.status]}</span>
+              <span>{money(bill.outstanding_paise)} {t('due', 'நிலுவை')} / {money(bill.total_paise)}</span>
+              {bill.outstanding_paise > 0 && <span>{t('Pay balance', 'நிலுவையைச் செலுத்து')}</span>}
+            </button> : <><strong>{monthLabel(date)}</strong><span>{t('Unbilled', 'பில் இல்லை')}</span></>}
+            {bill && bill.outstanding_paise === 0 && openBill === bill.id &&
+              <p>{t('Paid in full', 'முழுமையாகச் செலுத்தப்பட்டது')} · {money(bill.total_paise)}</p>}
+          </li>
         })}</ul>
       </section>
       <form className="form-stack ledger-panel" onSubmit={(event) => submit(event, async (fields) => {

@@ -194,3 +194,30 @@ h2 { margin: 0 0 .6rem; font-size: 1.13rem; font-weight: 700; }
 .error-toast { position: fixed; z-index: 20; inset: auto 1rem 6rem auto; display: flex; gap: .75rem; align-items: center; max-width: min(28rem, calc(100vw - 2rem)); padding: .75rem; border: 1px solid var(--color-unpaid); border-radius: 12px; background: var(--panel); box-shadow: 0 8px 22px rgb(0 0 0 / 22%); }
 .error-toast p { color: var(--ink); }
 [hidden] { display: none !important; }
+
+:root[data-palette='ocean'] {
+  --primary: #087e9b; --primary-hover: #086b83; --brand: #103b49; --accent: #67e8f9;
+  --light-background: #f3f7f8; --dark-background: #101e26; --dark-surface: #192d38;
+  --selected: #ddf2f6; --brand-surface: #245463; --brand-muted: #b9dce5;
+}
+:root[data-palette='forest'] {
+  --primary: #386746; --primary-hover: #254d34; --brand: #244431; --accent: #a8e0b4;
+  --light-background: #f2f7ee; --dark-background: #132019; --dark-surface: #23372a;
+  --selected: #dcebdc; --brand-surface: #365b43; --brand-muted: #c9e7ce;
+}
+:root[data-palette='plum'] {
+  --primary: #80518e; --primary-hover: #673872; --brand: #493050; --accent: #e5b5f1;
+  --light-background: #fbf4fc; --dark-background: #231927; --dark-surface: #34263c;
+  --selected: #f2e2f4; --brand-surface: #694871; --brand-muted: #f0d6f5;
+}
+:root[data-palette='slate'] {
+  --primary: #516386; --primary-hover: #3c4d71; --brand: #2d3d58; --accent: #b7cef7;
+  --light-background: #f2f5fb; --dark-background: #151e2e; --dark-surface: #263348;
+  --selected: #e0e8f8; --brand-surface: #465b7b; --brand-muted: #dbe6fa;
+}
+.metric-link { display: block; padding: 1rem; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); text-decoration: none; }
+.metrics .metric-link strong { display: block; margin-top: .55rem; font-size: 1.5rem; }
+.bill-tile { display: grid; gap: .3rem; width: 100%; min-height: 4.5rem; text-align: start; cursor: pointer; }
+.billing-months li[data-bill-status='paid'] { background: light-dark(#e2f2e5,#234333); border-color: #58a36a; }
+.billing-months li[data-bill-status='unpaid'] { background: light-dark(#ffe8e5,#532c2c); border-color: #d17372; }
+.billing-months li[data-bill-status='partial'] { background: light-dark(#fff1ce,#4b3d22); border-color: #b48a3d; }
