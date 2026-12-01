@@ -6,6 +6,7 @@ import { operationChoices } from './OperationPicker'
 import { ErrorToast } from './ErrorToast'
 import { SundayPlan } from './Reports'
 import { Calculator } from './Calculator'
+import { CustomerImport } from './CustomerImport'
 import { ReminderNotifications } from './ReminderNotifications'
 import { readSnapshot, saveSnapshot } from './offlineCollections'
 import { useEffect, useRef, useState } from 'react'
@@ -62,7 +63,7 @@ export function Operations({ t, workspace, ownerId }: { t: Copy; workspace: Work
     }
   }, [search])
   useEffect(() => {
-    if (operation === 'calculator' || operation === 'insights') return
+    if (operation === 'calculator' || operation === 'insights' || operation === 'customer-import') return
     let current = true
     setReady(false)
     const db = supabase!
@@ -139,9 +140,10 @@ export function Operations({ t, workspace, ownerId }: { t: Copy; workspace: Work
       </Button>)}
     </div>
     {loadError && <p><Button onClick={() => setRevision((value) => value + 1)}>{t('Retry', 'மீண்டும் முயலவும்')}</Button></p>}
-    {!ready && !loadError && operation !== 'calculator' && operation !== 'insights' && <p role="status">{t('Loading operations…', 'செயல்பாடுகள் ஏற்றப்படுகின்றன…')}</p>}
+    {!ready && !loadError && operation !== 'calculator' && operation !== 'insights' && operation !== 'customer-import' && <p role="status">{t('Loading operations…', 'செயல்பாடுகள் ஏற்றப்படுகின்றன…')}</p>}
     <ErrorToast message={error || loadToast} dismiss={() => { setError(''); setLoadToast('') }} t={t} />{message && <p role="status">{message}</p>}
     {operation === 'calculator' && <Calculator t={t} />}
+    {operation === 'customer-import' && <CustomerImport t={t} />}
     {operation === 'insights' && <><SundayPlan t={t} />{nativeAndroid && <ReminderNotifications t={t} sunday />}</>}
     {ready && !loadError && <>
       {operation === 'reminders' && reviewReminders && <section className="ledger-panel">

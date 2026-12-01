@@ -166,7 +166,7 @@ export function CustomersPreview({ t }: { t: Copy }) {
       const updated = [...added, { id, en: name, ta: name, box: '', group, dues: '₹0' }]
       localStorage.setItem('nammacable.preview.customers', JSON.stringify(updated))
       setAdded(updated)
-      setParams({})
+      setParams({ q: id })
       setAdding(false)
     }}>
       <label>{t('Customer number', 'வாடிக்கையாளர் எண்')}<Input name="number" type="number" min={1} max={9007199254740991} required /></label>
@@ -175,8 +175,8 @@ export function CustomersPreview({ t }: { t: Copy }) {
       <Button type="submit">{t('Save customer', 'சேமி')}</Button>
     </form>}
       <label className="search-field"><Search size={18} aria-hidden="true" /><Input type="search" aria-label={label} placeholder={label} value={query} onChange={(event) => setParams(event.target.value ? { q: event.target.value } : {}, { replace: true })} /></label>
-      <ul className="customer-list">{results.map((item) => <li key={item.id}><div><strong>{t(item.en, item.ta)}</strong><p>#{item.id} · {item.box || item.group}</p></div><strong>{item.dues}</strong></li>)}</ul>
-      {!results.length && <p>{t('No matching customers.', 'பொருந்தும் வாடிக்கையாளர்கள் இல்லை.')}</p>}
+      {query.trim() && <ul className="customer-list">{results.map((item) => <li key={item.id}><div><strong>{t(item.en, item.ta)}</strong><p>#{item.id} · {item.box || item.group}</p></div><strong>{item.dues}</strong></li>)}</ul>}
+      {query.trim() && !results.length && <p>{t('No matching customers.', 'பொருந்தும் வாடிக்கையாளர்கள் இல்லை.')}</p>}
 
   </section>
 }

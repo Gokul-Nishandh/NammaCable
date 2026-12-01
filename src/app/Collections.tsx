@@ -7,7 +7,7 @@ import type { FormEvent } from 'react'
 import { Button, Input } from '../components/ui'
 import { supabase } from '../lib/supabase'
 import type { Copy, Workspace } from './workspace'
-import { CustomerImport } from './CustomerImport'
+import { ArrowRight, Plus, Search } from 'lucide-react'
 import { acknowledgeRejectedPayment, paymentsChanged, queuePayment, queuedPayments, readSnapshot, saveSnapshot } from './offlineCollections'
 
 export type Customer = { id: string; customer_number: number; display_name: string; monthly_fee_paise: number | null; preferred_method: 'cash' | 'upi'; active: boolean; phone_e164: string | null; service_address: string | null; route_group: string | null; box_number: string | null; messaging_locale: string }
@@ -34,13 +34,12 @@ function fail(error: unknown) {
 }
 
 export function Collections({ t, workspace, ownerId }: { t: Copy; workspace: Workspace; ownerId: string }) {
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
   const routeCustomer = params.get('customer')
   const [query, setQuery] = useState(routeCustomer ?? '')
   const [customers, setCustomers] = useState<Customer[]>([])
   const [selected, setSelected] = useState<Customer>()
   const [editing, setEditing] = useState(false)
-  const [includeInactive, setIncludeInactive] = useState(false)
   const [archiveTarget, setArchiveTarget] = useState<Customer>()
   const archiveDialog = useRef<HTMLDialogElement>(null)
 
@@ -67,12 +66,12 @@ export function Collections({ t, workspace, ownerId }: { t: Copy; workspace: Wor
   const search = query.trim()
 
   useEffect(() => {
+    if (!search) return
     const db = supabase!
     let active = true
     const timer = window.setTimeout(async () => {
       let request = db.from('customers').select('id,customer_number,display_name,monthly_fee_paise,preferred_method,active,phone_e164,service_address,route_group,box_number,messaging_locale')
         .order('customer_number').limit(100)
-      if (!includeInactive) request = request.eq('active', true)
       if (/^\d+$/.test(search) && Number.isSafeInteger(Number(search))) request = request.or('customer_number.eq.' + Number(search) + ',box_number.eq.' + search + ',phone_e164.ilike.*' + search + '*')
       else if (/^\+[1-9]\d{7,14}$/.test(search)) request = request.eq('phone_e164', search)
       else if (/^[A-Za-z0-9-]+\d[A-Za-z0-9-]*$/.test(search)) {
@@ -93,7 +92,7 @@ export function Collections({ t, workspace, ownerId }: { t: Copy; workspace: Wor
       }
     }, 180)
     return () => { active = false; window.clearTimeout(timer) }
-  }, [search, refresh, routeCustomer, includeInactive])
+  }, [search, refresh, routeCustomer])
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -149,11 +148,20 @@ export function Collections({ t, workspace, ownerId }: { t: Copy; workspace: Wor
     } finally { setBusy(false) }
   }
 
-  return <section className="ledger">
-    <h1>{t('Customers and collections', 'வாடிக்கையாளர்கள் மற்றும் வசூல்')}</h1>
-    <div className="settings-buttons">
-      <Button disabled={busy} onClick={() => { setSelected(undefined); setEditing(true) }}>{t('Add customer', 'வாடிக்கையாளரைச் சேர்')}</Button>
+  return <section className="ledger customer-workspace">
+    <div className="ledger-heading">
+      <h1>{t('Customers', 'வாடிக்கையாளர்கள்')}</h1>
+      <Button disabled={busy} onClick={() => {
+        if (routeCustomer) setParams({}, { replace: true })
+        setQuery(''); setSelected(undefined); setEditing(true)
+      }}><Plus size={18} aria-hidden="true" />{t('Add customer', 'வாடிக்கையாளரைச் சேர்')}</Button>
     </div>
+    <label className="search-field customer-search">
+      <Search size={18} aria-hidden="true" />
+      <Input type="search" aria-label={t('Search by name, number, phone or box number', 'பெயர், எண், தொலைபேசி அல்லது பெட்டி எண்ணால் தேடவும்')}
+        placeholder={t('Search by name, number, phone or box number', 'பெயர், எண், தொலைபேசி அல்லது பெட்டி எண்ணால் தேடவும்')}
+        value={query} onChange={(event) => { setQuery(event.target.value); setSelected(undefined); setEditing(false) }} />
+    </label>
     <dialog ref={archiveDialog} className="operation-picker" aria-labelledby="archive-customer-title"
       onClose={() => setArchiveTarget(undefined)} onCancel={(event) => { if (busy) event.preventDefault() }}>
       {archiveTarget && <div className="form-stack">
@@ -183,23 +191,22 @@ export function Collections({ t, workspace, ownerId }: { t: Copy; workspace: Wor
       {selected && <label><span><input type="checkbox" name="active" defaultChecked={selected.active} /> {t('Active', 'செயலில்')}</span></label>}
       <div className="settings-buttons"><Button type="submit" disabled={busy}>{t('Save customer', 'சேமி')}</Button><Button className="secondary" disabled={busy} onClick={() => setEditing(false)}>{t('Cancel', 'ரத்து செய்')}</Button></div>
     </form>}
-    <CustomerImport t={t} onImported={() => setRefresh((value) => value + 1)} />
     {message && <p role="status">{message}</p>}
     <ErrorToast message={error} dismiss={() => setError('')} t={t} />
-    <label className="ledger-label">{t('Search by name, number, phone or box number', 'பெயர், எண், தொலைபேசி அல்லது பெட்டி எண்ணால் தேடவும்')}
-      <Input type="search" value={query} onChange={(event) => setQuery(event.target.value)} />
-    </label>
-    <label className="inline-check"><input type="checkbox" checked={includeInactive} onChange={(event) => setIncludeInactive(event.target.checked)} />
-      {t('Include inactive customers', 'செயலற்ற வாடிக்கையாளர்களையும் காட்டு')}</label>
-    {loadedQuery !== search ? <p role="status">{t('Loading customers…', 'வாடிக்கையாளர்கள் ஏற்றப்படுகிறார்கள்…')}</p> :
+    {search && !editing && !selected && (loadedQuery !== search ? <p role="status">{t('Loading customers…', 'வாடிக்கையாளர்கள் ஏற்றப்படுகிறார்கள்…')}</p> :
       searchError ? <p role="alert">{searchError} <Button onClick={() => setRefresh((value) => value + 1)}>{t('Retry', 'மீண்டும் முயலவும்')}</Button></p> :
-      customers.length ? <ul className="customer-list">{customers.map((customer) => <li key={customer.id}>
-        <span><strong>{customer.display_name}</strong> · #{customer.customer_number}{!customer.active && ' · ' + t('Inactive', 'செயலற்றவர்')}</span>
-        <Button className="secondary" disabled={busy} aria-pressed={selected?.id === customer.id} onClick={() => { setSelected(customer); setEditing(false) }}>{t('Open', 'திற')}</Button>
-      </li>)}</ul> : <p>{t('No customers found.', 'வாடிக்கையாளர்கள் இல்லை.')}</p>}
-    {customers.length === 100 && loadedQuery === search && <p>{t('Showing up to 100 results. Refine your search to find a specific customer.', '100 முடிவுகள் வரை காட்டப்படும். தேடலைச் சுருக்கவும்.')}</p>}
+      customers.length ? <ul className="customer-results">{customers.map((customer) => <li key={customer.id}>
+        <button type="button" disabled={busy} onClick={() => setSelected(customer)}>
+          <span><strong>{customer.display_name}</strong><small>#{customer.customer_number}{!customer.active && ' · ' + t('Inactive', 'செயலற்றவர்')}</small></span>
+          <ArrowRight size={18} aria-hidden="true" />
+        </button>
+      </li>)}</ul> : <p>{t('No customers found.', 'வாடிக்கையாளர்கள் இல்லை.')}</p>)}
+    {search && !selected && !editing && customers.length === 100 && loadedQuery === search && <p>{t('Showing up to 100 results. Refine your search to find a specific customer.', '100 முடிவுகள் வரை காட்டப்படும். தேடலைச் சுருக்கவும்.')}</p>}
 
-    {selected && !editing && <CustomerLedger key={selected.id} customer={selected} refresh={refresh} onEdit={() => setEditing(true)} onArchive={() => setArchiveTarget(selected)} t={t} workspace={workspace} ownerId={ownerId} />}
+    {selected && !editing && <>
+      {search && <Button className="secondary customer-back" onClick={() => setSelected(undefined)}>{t('Back to results', 'முடிவுகளுக்குத் திரும்பு')}</Button>}
+      <CustomerLedger key={selected.id} customer={selected} refresh={refresh} onEdit={() => setEditing(true)} onArchive={() => setArchiveTarget(selected)} t={t} workspace={workspace} ownerId={ownerId} />
+    </>}
   </section>
 }
 
@@ -332,7 +339,7 @@ export function CustomerLedger({ customer, refresh, onEdit, onArchive, t, worksp
   }
 
   const [openBill, setOpenBill] = useState<string>()
-  const [dueOnly, setDueOnly] = useState(Boolean(walkBills))
+  const [dueOnly, setDueOnly] = useState(true)
   const outstanding = bills.filter((bill) => bill.outstanding_paise > 0)
   const availableForAllocation = outstanding.filter((bill) => !pendingPayments.some((payment) => payment.bill === bill.id))
   const visibleBills = dueOnly ? outstanding : bills.filter((bill) => bill.billing_month.startsWith(year))
@@ -374,19 +381,21 @@ export function CustomerLedger({ customer, refresh, onEdit, onArchive, t, worksp
     {loadError && <p role="alert">{loadError} <Button onClick={() => setRevision((value) => value + 1)}>{t('Retry', 'மீண்டும் முயலவும்')}</Button></p>}
     <ErrorToast message={actionError} dismiss={() => setActionError('')} t={t} />
     {loaded && !loadError && <>
-      <section className="ledger-panel">
-        <div className="ledger-heading"><h2>{t('Monthly bills', 'மாத பில்கள்')}</h2>
-          <label>{t('Year', 'ஆண்டு')} <select className="input" value={year} onChange={(event) => setYear(event.target.value)}>
+      <section className="ledger-panel payment-panel">
+        <div className="ledger-heading"><h2>{t('Payments', 'கட்டணங்கள்')}</h2>
+          {!dueOnly && <label>{t('Year', 'ஆண்டு')} <select className="input" value={year} onChange={(event) => setYear(event.target.value)}>
             {[...new Set([businessMonth().slice(0, 4), ...bills.map((bill) => bill.billing_month.slice(0, 4))])].sort().reverse().map((item) => <option key={item}>{item}</option>)}
-          </select></label>
+          </select></label>}
         </div>
         {outstanding.length > 0 && <div className="quick-collect">
-          <label>{t('Quick collection method', 'விரைவு வசூல் முறை')}
-            <select value={quickMethod} disabled={busy} onChange={(event) => setQuickMethod(event.target.value === 'upi' ? 'upi' : 'cash')}>
-              <option value="cash">{t('Cash', 'ரொக்கம்')}</option><option value="upi">UPI</option>
-            </select>
-          </label>
-          <p>{t('Tap an outstanding month after receiving the full balance.', 'முழு நிலுவையையும் பெற்ற பிறகு அந்த மாதத்தைத் தொடவும்.')}</p>
+          <div className="payment-method-row">
+            <div><p>{t('Total due', 'மொத்த நிலுவை')}</p><strong>{money(outstanding.reduce((total, bill) => total + bill.outstanding_paise, 0))}</strong></div>
+            <div className="payment-method" role="group" aria-label={t('Payment method', 'பணம் செலுத்தும் முறை')}>
+              <Button className="secondary" aria-pressed={quickMethod === 'cash'} disabled={busy} onClick={() => setQuickMethod('cash')}>{t('Cash', 'ரொக்கம்')}</Button>
+              <Button className="secondary" aria-pressed={quickMethod === 'upi'} disabled={busy} onClick={() => setQuickMethod('upi')}>UPI</Button>
+            </div>
+          </div>
+          <p>{t('After receiving payment, tap the month to record it.', 'பணம் பெற்ற பிறகு பதிவு செய்ய அந்த மாதத்தைத் தொடவும்.')}</p>
           {reminderLink ? <a className="button secondary" href={reminderLink} target="_blank" rel="noreferrer" onClick={(event) => {
             if (!nativeAndroid) return
             event.preventDefault()
@@ -398,7 +407,7 @@ export function CustomerLedger({ customer, refresh, onEdit, onArchive, t, worksp
         </div>}
         {quickNotice && <p role="status" className="payment-success">{quickNotice}</p>}
         <div className="bill-status-summary">
-          <span className="bill-count paid">{visibleBills.filter((bill) => bill.status === 'paid').length} {statuses.paid}</span>
+          {!dueOnly && <span className="bill-count paid">{visibleBills.filter((bill) => bill.status === 'paid').length} {statuses.paid}</span>}
           <span className="bill-count unpaid">{visibleBills.filter((bill) => bill.outstanding_paise > 0).length} {t('Outstanding', 'நிலுவை')}</span>
           <Button className="secondary" aria-pressed={dueOnly} onClick={() => setDueOnly((value) => !value)}>
             {dueOnly ? t('Show all months', 'அனைத்து மாதங்களையும் காட்டு') : t('Show outstanding only', 'நிலுவை மட்டும் காட்டு')}
@@ -413,8 +422,9 @@ export function CustomerLedger({ customer, refresh, onEdit, onArchive, t, worksp
             {bill ? <button type="button" className="bill-tile" disabled={busy || Boolean(queued)}
               aria-expanded={bill.outstanding_paise === 0 ? openBill === bill.id : undefined}
               onClick={() => bill.outstanding_paise > 0 ? void payMonth(bill) : setOpenBill(openBill === bill.id ? undefined : bill.id)}>
-              <strong>{monthLabel(date)}</strong><span>{statuses[bill.status]}</span>
-              <span>{money(bill.outstanding_paise)} {t('due', 'நிலுவை')} / {money(bill.total_paise)}</span>
+              <strong>{monthLabel(date)}</strong>
+              <span className="bill-amount">{money(bill.outstanding_paise > 0 ? bill.outstanding_paise : bill.total_paise)}</span>
+              {!dueOnly && <span>{statuses[bill.status]}</span>}
               {bill.outstanding_paise > 0 && <span>{queued?.rejected ? t('Needs review', 'சரிபார்க்கவும்')
                 : queued ? t('Waiting to sync', 'ஒத்திசைவுக்காக காத்திருக்கிறது')
                 : quickPayPending === bill.id ? t('Recording…', 'பதிவு செய்கிறது…') : t('Mark paid', 'செலுத்தியதாகப் பதிவு செய்')}</span>}

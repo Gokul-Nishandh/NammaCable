@@ -9,6 +9,7 @@ export function operationChoices(t: Copy) {
     ['collections', t('Collection walk', 'வசூல் நடைப்பயணம்')],
     ['insights', t('Sunday collection plan', 'ஞாயிறு வசூல் திட்டம்')],
     ['calculator', t('Calculator', 'கணிப்பான்')],
+    ['customer-import', t('Import customers from CSV', 'CSV மூலம் வாடிக்கையாளர்களைச் சேர்')],
     ['groups', t('Groups', 'குழுக்கள்')],
   ]
 }

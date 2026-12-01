@@ -38,6 +38,8 @@ const palettes = [
   ['forest', 'Forest', 'காட்டுப் பச்சை'],
   ['plum', 'Plum', 'ஊதா'],
   ['slate', 'Slate', 'சாம்பல் நீலம்'],
+  ['rosewood', 'Rosewood', 'ரோஸ் நிறம்'],
+  ['indigo', 'Indigo', 'கருநீலம்'],
 ] as const
 type Theme = (typeof themes)[number]
 const preview = !supabase
@@ -233,10 +235,15 @@ function AppWorkspace({ language, setLanguage, recovery, setRecovery }: {
           <Route path="/reports" element={preview ? <section><h1>{messages.reports}</h1><p>{t('Connect Supabase to view live reports.', 'அறிக்கைகளைப் பார்க்க Supabase இணைக்கவும்.')}</p></section> : <Reports t={t} />} />
           <Route path="/settings" element={<section className="settings-panel">
             <h1>{messages.settings}</h1>{preferences}
-            <label>{t('Colour theme', 'வண்ணத் தீம்')} <select value={palette} onChange={(event) => {
-              const next = palettes.find(([id]) => id === event.target.value)
-              if (next) setPalette(next[0])
-            }}>{palettes.map(([id, en, ta]) => <option key={id} value={id}>{t(en, ta)}</option>)}</select></label>
+            <fieldset className="theme-picker">
+              <legend>{t('Colour theme', 'வண்ணத் தீம்')}</legend>
+              <div className="theme-options">
+                {palettes.map(([id, en, ta]) => <label key={id} className="theme-choice" data-palette={id}>
+                  <input type="radio" name="palette" value={id} checked={palette === id} onChange={() => setPalette(id)} />
+                  <span className="theme-swatch" aria-hidden="true" />{t(en, ta)}
+                </label>)}
+              </div>
+            </fieldset>
             <h2>{t('Business profile', 'வணிக விவரங்கள்')}</h2>
             <WorkspaceForm initial={profile} language={language} t={t} save={save} />
             <BillingAutomation t={t} />

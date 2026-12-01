@@ -2,6 +2,7 @@ import { ErrorToast } from './ErrorToast'
 import { useState } from 'react'
 import Papa from 'papaparse'
 import { Button, Input } from '../components/ui'
+import { exportCsv } from '../lib/platform'
 import { supabase } from '../lib/supabase'
 import type { Copy } from './workspace'
 
@@ -59,12 +60,11 @@ function parseCustomers(csv: string) {
   })
 }
 
-export function CustomerImport({ t, onImported }: { t: Copy; onImported: () => void }) {
+export function CustomerImport({ t }: { t: Copy }) {
   const [rows, setRows] = useState<NewCustomer[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [saved, setSaved] = useState(0)
-  const template = 'data:text/csv;charset=utf-8,' + encodeURIComponent(columns.join(',') + '\r\n')
 
   async function preview(file: File | undefined) {
     setRows([]); setError(''); setSaved(0)
@@ -82,17 +82,21 @@ export function CustomerImport({ t, onImported }: { t: Copy; onImported: () => v
     try {
       const { error } = await supabase!.from('customers').insert(rows)
       if (error) throw error
-      setSaved(rows.length); setRows([]); onImported()
+      setSaved(rows.length); setRows([])
     } catch (error) {
       const failure = error as { code?: string; message: string }
       setError(failure.code === '23505' ? t('A customer number or box number already exists. No rows were added.', 'வாடிக்கையாளர் எண் அல்லது பெட்டி எண் ஏற்கனவே உள்ளது. எந்த வரியும் சேர்க்கப்படவில்லை.') : failure.message)
     } finally { setBusy(false) }
   }
 
-  return <details className="ledger-panel">
-    <summary>{t('Import customers from CSV', 'CSV மூலம் வாடிக்கையாளர்களை இறக்குமதி செய்')}</summary>
+  return <article className="ledger-panel">
+    <h2>{t('Import customers from CSV', 'CSV மூலம் வாடிக்கையாளர்களை இறக்குமதி செய்')}</h2>
     <p>{t('Use the supplied headers. Fees are in paise. Imports add new customers in a single batch.', 'கொடுக்கப்பட்ட தலைப்புகளைப் பயன்படுத்தவும். கட்டணம் பைசாவில். புதிய வாடிக்கையாளர்கள் ஒரே தொகுப்பாகச் சேர்க்கப்படுவார்கள்.')}</p>
-    <a href={template} download="nammacable-customer-template.csv">{t('Download CSV template', 'CSV மாதிரியைப் பதிவிறக்கு')}</a>
+    <Button className="secondary" onClick={() => {
+      setError('')
+      void exportCsv('nammacable-customer-template.csv', columns.join(',') + '\r\n').catch(() =>
+        setError(t('Could not export the CSV template.', 'CSV மாதிரியை ஏற்றுமதி செய்ய முடியவில்லை.')))
+    }}>{t('Download CSV template', 'CSV மாதிரியைப் பதிவிறக்கு')}</Button>
     <label className="ledger-label">{t('Customer CSV', 'வாடிக்கையாளர் CSV')}
       <Input type="file" accept=".csv,text/csv" disabled={busy} onChange={(event) => {
         const file = event.target.files?.[0]
@@ -107,5 +111,5 @@ export function CustomerImport({ t, onImported }: { t: Copy; onImported: () => v
       <ul className="customer-list">{rows.slice(0, 10).map((row) => <li key={row.customer_number}>#{row.customer_number} · {row.display_name}</li>)}</ul>
       <Button disabled={busy} onClick={save}>{t('Import customers', 'வாடிக்கையாளர்களை இறக்குமதி செய்')} ({rows.length})</Button>
     </>}
-  </details>
+  </article>
 }
