@@ -20,6 +20,14 @@ npm.cmd run check:hosted
 
 The production database already received later Groups and Reports versions before the WhatsApp draft. The `--include-all` option lets the CLI include those earlier unapplied WhatsApp migrations. Check the exact pending versions and backup before any eventual production push.
 
+### Production verification
+
+1. Confirm which Supabase project the Vercel environment targets. Keep the staging and production databases separate. Add the production site's hostname to the allowed recovery redirects and, when using web passkeys, to the relying-party configuration for that origin.
+2. Before applying production migrations, identify a recent recovery point and rehearse restoring it into a separate project. Verify owner access, customer and billing totals, sample historical receipts, and anonymous access denial on the restored project. Use the verified production project link for the migration dry run.
+3. Run [the monthly billing registration script](../scripts/configure-monthly-billing.sql) on the intended project. Confirm the workspace has automatic billing enabled with the expected day. Check the scheduled job and its run history in Supabase Cron, then compare a completed billing run to the expected eligible customers. The job is registered daily at midnight India time so it can catch up.
+4. On the hosted web build, verify the browser security headers, owner sign-in, recovery email arrival, and payment and export with a designated test workspace. The [Vercel configuration](../vercel.json) permits requests to the current staging and production Supabase hosts. Update that allowlist if either host changes.
+5. On a physical Android phone, verify fingerprint setup, cancellation, password fallback, receipt and CSV sharing, and recovery. Keep live WhatsApp disabled until a separate Meta test delivery and its webhook status pass.
+
 4. Allow the staging web recovery redirect and `com.nammacable.app://auth/recovery` in Supabase Auth. Test Android recovery by requesting and opening the email link on the same app installation. The Android app exchanges a PKCE code. Web passkeys remain available on a supported origin. Native biometrics require a separately validated credential implementation.
 5. For Play review, provision a separate confirmed **fictional reviewer workspace** on the backend used by the uploaded build. Use an email sign-in and a limited-lived review credential. Supply the password privately through Play Console **App access**. Keep this reviewer workspace separate from production owner data and WhatsApp automation.
 
