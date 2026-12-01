@@ -1,4 +1,5 @@
 import { AccountDeletion } from './AccountDeletion'
+import { useDeviceUnlock } from './useDeviceUnlock'
 import { NativeLifecycle } from './NativeLifecycle'
 import { Communication, whatsappCampaignsEnabled } from './Communication'
 import { PreviewOperations } from './PreviewOperations'
@@ -81,6 +82,7 @@ function AppWorkspace({ language, setLanguage, recovery, setRecovery }: {
   const userId = session?.user.id
   const messages = language === 'ta' ? ta : en
   const t: Copy = (english, tamil) => language === 'ta' ? tamil : english
+  const device = useDeviceUnlock(userId, t)
   const route = useLocation()
 
   useEffect(() => {
@@ -105,7 +107,7 @@ function AppWorkspace({ language, setLanguage, recovery, setRecovery }: {
 
   useEffect(() => {
     const client = supabase
-    if (!client || !userId) return
+    if (!client || !userId || device.locked) return
     let active = true
     setLoadingWorkspace(true)
     setWorkspace(null)
@@ -116,7 +118,7 @@ function AppWorkspace({ language, setLanguage, recovery, setRecovery }: {
       setLoadingWorkspace(false)
     })
     return () => { active = false }
-  }, [userId])
+  }, [userId, device.locked])
 
   useEffect(() => {
     const id = route.hash.slice(1)
@@ -150,6 +152,7 @@ function AppWorkspace({ language, setLanguage, recovery, setRecovery }: {
       const { error } = await supabase.auth.signOut({ scope: 'local' })
       if (error) { setSignOutError(true); return }
     }
+    device.forget()
     sessionStorage.removeItem('nammacable.preview.access')
     setPreviewAccess(false)
     setWorkspace(null)
@@ -161,9 +164,16 @@ function AppWorkspace({ language, setLanguage, recovery, setRecovery }: {
     <label>{messages.appearance}<select value={theme} onChange={(event) => setTheme(event.target.value as Theme)}>{themes.map((value) => <option key={value} value={value}>{messages[value]}</option>)}</select></label>
   </div>
 
+  if (device.locked && !recovery) return <main className="access-layout"><section className="access-card">
+    <h1>{t('Unlock NammaCable', 'NammaCable செயலியைத் திறக்கவும்')}</h1>
+    <Button disabled={device.busy} onClick={() => void device.authenticate('unlock')}><Fingerprint size={20} />{t('Unlock with fingerprint', 'கைரேகை மூலம் திறக்கவும்')}</Button>
+    <Button className="secondary" disabled={device.busy} onClick={() => void signOut()}>{t('Sign out to use password', 'கடவுச்சொல்லைப் பயன்படுத்த வெளியேறவும்')}</Button>
+    {device.error && <p role="alert">{device.error}</p>}
+    {signOutError && <p role="alert">{t('Sign-out failed. Try again.', 'வெளியேற முடியவில்லை. மீண்டும் முயலவும்.')}</p>}
+  </section></main>
   if (session === undefined || (userId && loadingWorkspace && !recovery)) return <main className="access-layout"><p role="status">{t('Loading…', 'ஏற்றுகிறது…')}</p></main>
   if (supabase && !session && recovery) return <main className="access-layout"><section className="access-card"><h1>{t('Reset link expired', 'மீட்பு இணைப்பு காலாவதியானது')}</h1><Button onClick={finishRecovery}>{t('Return to sign in', 'உள்நுழைவிற்குத் திரும்பு')}</Button></section></main>
-  if (recovery || (preview ? !previewAccess : !session)) return <AccessForm t={t} recovery={recovery} finishRecovery={finishRecovery} language={language} setLanguage={setLanguage} enterPreview={() => {
+  if (recovery || (preview ? !previewAccess : !session)) return <AccessForm t={t} recovery={recovery} finishRecovery={finishRecovery} enterPreview={() => {
     sessionStorage.setItem('nammacable.preview.access', '1')
     setPreviewAccess(true)
   }} />
@@ -201,6 +211,9 @@ function AppWorkspace({ language, setLanguage, recovery, setRecovery }: {
             <BillingAutomation t={t} />
             {!preview && <AccountDeletion t={t} />}
             <div className="settings-buttons">
+              {device.supported && <Button disabled={device.busy} className="secondary" onClick={() => void device.authenticate(device.enabled ? 'disable' : 'enable')}>
+                <Fingerprint size={20} />{device.enabled ? t('Turn off fingerprint unlock', 'கைரேகைத் திறப்பை முடக்கு') : t('Turn on fingerprint unlock', 'கைரேகைத் திறப்பை இயக்கு')}
+              </Button>}
               {supabase && passkeysEnabled && window.PublicKeyCredential && <Button disabled={registering} className="secondary" onClick={async () => {
                 setRegistering(true)
                 setPasskeyStatus('')
@@ -216,6 +229,7 @@ function AppWorkspace({ language, setLanguage, recovery, setRecovery }: {
               <Button className="secondary" onClick={() => void signOut()}>{t('Sign out', 'வெளியேறு')}</Button>
             </div>
             {passkeyStatus && <p role="status">{passkeyStatus}</p>}
+            {device.error && <p role="alert">{device.error}</p>}
             {signOutError && <p role="alert">{t('Sign-out failed. Try again.', 'வெளியேற முடியவில்லை. மீண்டும் முயலவும்.')}</p>}
           </section>} />
           <Route path="*" element={<Navigate to="/" replace />} />

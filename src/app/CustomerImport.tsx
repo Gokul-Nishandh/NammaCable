@@ -1,3 +1,4 @@
+import { ErrorToast } from './ErrorToast'
 import { useState } from 'react'
 import Papa from 'papaparse'
 import { Button, Input } from '../components/ui'
@@ -99,7 +100,7 @@ export function CustomerImport({ t, onImported }: { t: Copy; onImported: () => v
         void preview(file)
       }} />
     </label>
-    {error && <p role="alert">{error}</p>}
+    <ErrorToast message={error} dismiss={() => setError('')} t={t} />
     {saved > 0 && <p role="status">{t('Customers imported', 'இறக்குமதி செய்யப்பட்ட வாடிக்கையாளர்கள்')} · {saved}</p>}
     {rows.length > 0 && <>
       <p>{t('Preview of first 10 customers', 'முதல் 10 வாடிக்கையாளர்களின் முன்னோட்டம்')} · {rows.length} {t('total', 'மொத்தம்')}</p>
