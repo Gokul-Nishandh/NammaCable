@@ -1,5 +1,5 @@
 import { AnnouncementQueue } from './AnnouncementQueue'
-import { businessMessage, upiMobile, whatsappLink } from './whatsappMessages'
+import { paymentReminder, whatsappLink } from './whatsappMessages'
 import { nativeAndroid, openExternal } from '../lib/platform'
 import { whatsappCampaignsEnabled } from './Communication'
 import { operationChoices } from './OperationPicker'
@@ -96,18 +96,7 @@ export function Operations({ t, workspace }: { t: Copy; workspace: Workspace }) 
   const stop = route[visit % Math.max(route.length, 1)]
   const kinds: Record<string, string> = { complaint: t('Complaint', 'புகார்'), outage: t('Outage', 'சேவைத் தடை'), follow_up: t('Payment follow-up', 'கட்டணப் பின்தொடர்வு') }
   const locale = reminderLanguage ?? contact?.messaging_locale ?? (t('en', 'ta') as Language)
-  const messageCopy = (english: string, tamil: string) => locale === 'ta' ? tamil : english
-  const monthLabel = new Intl.DateTimeFormat(locale === 'ta' ? 'ta-IN' : 'en-IN', {
-    month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata',
-  })
-  const reminderText = businessMessage(workspace.network_name, locale, [
-    messageCopy('Your cable bill balance is due.', 'உங்கள் கேபிள் கட்டணம் நிலுவையில் உள்ளது.'),
-    ...pending.map((bill) => monthLabel.format(new Date(bill.billing_month)) + ' · ' + money(bill.outstanding_paise)),
-    messageCopy('Total due', 'மொத்த நிலுவை') + ' ' + money(pending.reduce((sum, bill) => sum + bill.outstanding_paise, 0)),
-    messageCopy('UPI mobile number', 'UPI கைபேசி எண்') + ' ' + upiMobile,
-    ...(workspace.upi_id ? ['UPI ID ' + workspace.upi_id] : []),
-    messageCopy('Please check the recipient name before paying.', 'பணம் செலுத்தும் முன் பெறுநரின் பெயரைச் சரிபார்க்கவும்.'),
-  ].join('\n'), selected?.display_name)
+  const reminderText = paymentReminder(workspace, locale, pending, money, selected?.display_name)
   function openWhatsApp(event: React.MouseEvent<HTMLAnchorElement>) {
     if (!nativeAndroid) return
     event.preventDefault()

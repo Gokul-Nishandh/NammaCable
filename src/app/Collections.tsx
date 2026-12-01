@@ -1,4 +1,4 @@
-import { businessMessage, whatsappLink } from './whatsappMessages'
+import { businessMessage, paymentReminder, whatsappLink } from './whatsappMessages'
 import { nativeAndroid, openExternal, shareText } from '../lib/platform'
 import { ErrorToast } from './ErrorToast'
 import { Link, useSearchParams } from 'react-router'
@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Button, Input } from '../components/ui'
 import { supabase } from '../lib/supabase'
-import type { Copy } from './workspace'
+import type { Copy, Workspace } from './workspace'
 import { CustomerImport } from './CustomerImport'
 
 type Customer = { id: string; customer_number: number; display_name: string; monthly_fee_paise: number | null; preferred_method: 'cash' | 'upi'; active: boolean; phone_e164: string | null; service_address: string | null; route_group: string | null; box_number: string | null; messaging_locale: string }
@@ -32,7 +32,7 @@ function fail(error: unknown) {
     ? String(error.message) : 'The request could not be completed.'
 }
 
-export function Collections({ t }: { t: Copy }) {
+export function Collections({ t, workspace }: { t: Copy; workspace: Workspace }) {
   const [params] = useSearchParams()
   const routeCustomer = params.get('customer')
   const [query, setQuery] = useState(routeCustomer ?? '')
@@ -210,7 +210,7 @@ export function Collections({ t }: { t: Copy }) {
       </li>)}</ul> : <p>{t('No customers found.', 'வாடிக்கையாளர்கள் இல்லை.')}</p>}
     {customers.length === 100 && loadedQuery === search && <p>{t('Showing up to 100 results. Refine your search to find a specific customer.', '100 முடிவுகள் வரை காட்டப்படும். தேடலைச் சுருக்கவும்.')}</p>}
 
-    {selected && !editing && <CustomerLedger key={selected.id} customer={selected} refresh={refresh} onEdit={() => setEditing(true)} onArchive={() => setArchiveTarget(selected)} t={t} />}
+    {selected && !editing && <CustomerLedger key={selected.id} customer={selected} refresh={refresh} onEdit={() => setEditing(true)} onArchive={() => setArchiveTarget(selected)} t={t} workspace={workspace} />}
   </section>
 }
 
@@ -220,7 +220,7 @@ function MethodField({ initial, t }: { initial: string; t: Copy }) {
   </label>
 }
 
-function CustomerLedger({ customer, refresh, onEdit, onArchive, t }: { customer: Customer; refresh: number; onEdit: () => void; onArchive: () => void; t: Copy }) {
+function CustomerLedger({ customer, refresh, onEdit, onArchive, t, workspace }: { customer: Customer; refresh: number; onEdit: () => void; onArchive: () => void; t: Copy; workspace: Workspace }) {
   const [bills, setBills] = useState<Bill[]>([])
   const [payments, setPayments] = useState<Payment[]>([])
   const [contact, setContact] = useState<{ phone_e164: string; messaging_locale: string } | null>(null)
@@ -338,6 +338,9 @@ function CustomerLedger({ customer, refresh, onEdit, onArchive, t }: { customer:
   ].join('\n'), activeReceipt.receipts.customer_name) : ''
   const receiptLink = receiptText && contact && !activeReceipt?.payment_reversals
     ? whatsappLink(contact.phone_e164, receiptText) : null
+  const reminderLink = contact && customer.active && !busy && outstanding.length > 0
+    ? whatsappLink(contact.phone_e164, paymentReminder(workspace, receiptLanguage, outstanding, money, customer.display_name))
+    : null
   const locale = t('en-IN', 'ta-IN')
   const monthLabel = (date: string) => new Intl.DateTimeFormat(locale, { month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }).format(new Date(date))
   const statuses: Record<string, string> = { paid: t('Paid', 'செலுத்தப்பட்டது'), partial: t('Partial', 'பகுதி'), unpaid: t('Unpaid', 'செலுத்தப்படவில்லை') }
@@ -361,9 +364,14 @@ function CustomerLedger({ customer, refresh, onEdit, onArchive, t }: { customer:
             </select>
           </label>
           <p>{t('Tap an outstanding month after receiving the full balance.', 'முழு நிலுவையையும் பெற்ற பிறகு அந்த மாதத்தைத் தொடவும்.')}</p>
-          <Link className="button secondary" to={'/operations?customer=' + customer.id + '#reminders'}>
-            {t('WhatsApp reminder', 'வாட்ஸ்அப் நினைவூட்டல்')}
-          </Link>
+          {reminderLink ? <a className="button secondary" href={reminderLink} target="_blank" rel="noreferrer" onClick={(event) => {
+            if (!nativeAndroid) return
+            event.preventDefault()
+            void openExternal(reminderLink).catch(() => setActionError(t('Could not open WhatsApp.', 'வாட்ஸ்அப்பைத் திறக்க முடியவில்லை.')))
+          }}>{t('Open reminder in WhatsApp', 'நினைவூட்டலை வாட்ஸ்அப்பில் திற')}</a>
+            : customer.active && !busy && <Link className="button secondary" to={'/operations?customer=' + customer.id + '#reminders'}>
+              {t('Manage WhatsApp consent', 'வாட்ஸ்அப் ஒப்புதலை நிர்வகி')}
+            </Link>}
         </div>}
         {quickNotice && <p role="status" className="payment-success">{quickNotice}</p>}
         <div className="bill-status-summary">
