@@ -1,6 +1,10 @@
 import { AccountDeletion } from './AccountDeletion'
 import { useDeviceUnlock } from './useDeviceUnlock'
 import { NativeLifecycle } from './NativeLifecycle'
+import { ReminderNotifications } from './ReminderNotifications'
+import { clearCollectionSnapshots, paymentsChanged, queuedPayments, readSnapshot, saveSnapshot, syncPayments } from './offlineCollections'
+import { App as NativeApp } from '@capacitor/app'
+import { nativeAndroid } from '../lib/platform'
 import { Communication, whatsappCampaignsEnabled } from './Communication'
 import { PreviewOperations } from './PreviewOperations'
 import { BillingAutomation } from './BillingAutomation'
@@ -83,6 +87,27 @@ function AppWorkspace({ language, setLanguage, recovery, setRecovery }: {
   const messages = language === 'ta' ? ta : en
   const t: Copy = (english, tamil) => language === 'ta' ? tamil : english
   const device = useDeviceUnlock(userId, t)
+  const [paymentQueue, setPaymentQueue] = useState({ pending: 0, rejected: 0 })
+
+  useEffect(() => {
+    if (!userId || device.locked) return
+    const check = () => {
+      const queue = queuedPayments(userId)
+      setPaymentQueue({ pending: queue.filter((item) => !item.rejected).length, rejected: queue.filter((item) => item.rejected).length })
+      void syncPayments(userId).catch(() => {})
+    }
+    check()
+    window.addEventListener('online', check)
+    window.addEventListener(paymentsChanged, check)
+    const timer = window.setInterval(check, 30_000)
+    const resume = nativeAndroid ? NativeApp.addListener('resume', check) : undefined
+    return () => {
+      window.removeEventListener('online', check)
+      window.removeEventListener(paymentsChanged, check)
+      window.clearInterval(timer)
+      void resume?.then((handle) => handle.remove()).catch(() => {})
+    }
+  }, [userId, device.locked])
   const route = useLocation()
 
   useEffect(() => {
@@ -113,8 +138,10 @@ function AppWorkspace({ language, setLanguage, recovery, setRecovery }: {
     setWorkspace(null)
     void client.from('owner_workspaces').select('operator_name,network_name,business_phone,business_address,upi_id,locale').eq('owner_id', userId).maybeSingle().then(({ data, error }) => {
       if (!active) return
-      setLoadError(Boolean(error))
-      setWorkspace(data as Workspace | null)
+      const cached = error ? readSnapshot<Workspace>(userId, 'workspace') : undefined
+      setLoadError(Boolean(error && !cached))
+      setWorkspace(cached ?? data as Workspace | null)
+      if (!error && data) saveSnapshot(userId, 'workspace', data)
       setLoadingWorkspace(false)
     })
     return () => { active = false }
@@ -135,6 +162,7 @@ function AppWorkspace({ language, setLanguage, recovery, setRecovery }: {
       const { error } = await operation.select('owner_id').single()
       if (error) throw error
       setWorkspace(updated)
+      saveSnapshot(userId, 'workspace', updated)
     } else {
       localStorage.setItem('nammacable.preview.workspace', JSON.stringify(updated))
       setWorkspace(updated)
@@ -153,6 +181,7 @@ function AppWorkspace({ language, setLanguage, recovery, setRecovery }: {
       if (error) { setSignOutError(true); return }
     }
     device.forget()
+    if (userId) clearCollectionSnapshots(userId)
     sessionStorage.removeItem('nammacable.preview.access')
     setPreviewAccess(false)
     setWorkspace(null)
@@ -188,16 +217,18 @@ function AppWorkspace({ language, setLanguage, recovery, setRecovery }: {
 
   return (
     <div className="shell">
-      <header className="brand"><Link to="/" className="brand-link"><span className="brand-icon"><Radio size={22} /></span><span>NammaCable<small>{profile.network_name}</small></span></Link><Link className="header-avatar" to="/settings" aria-label={messages.settings}>{Array.from(profile.operator_name)[0]}</Link></header>
+      <header className="brand"><Link to="/" className="brand-link"><img className="brand-icon" src="/nammacable-mark.svg" alt="" width="44" height="44" /><span>NammaCable<small>{profile.network_name}</small></span></Link><Link className="header-avatar" to="/settings" aria-label={messages.settings}>{Array.from(profile.operator_name)[0]}</Link></header>
       <nav aria-label={messages.navigation}>
         {navigation.map(({ path, label, icon: Icon }) => <NavLink to={path} end key={path}><Icon size={21} aria-hidden="true" /><span>{messages[label]}</span></NavLink>)}
       </nav>
       <main className="workspace-main">
+        {paymentQueue.pending > 0 && <p className="payment-success" role="status">{paymentQueue.pending} · {t('Payments waiting to sync. Keep the app open when you reconnect.', 'கட்டணங்கள் ஒத்திசைவுக்காக காத்திருக்கின்றன. இணையம் வந்ததும் செயலியைத் திறந்து வைக்கவும்.')}</p>}
+        {paymentQueue.rejected > 0 && <p role="alert">{paymentQueue.rejected} · {t('Offline payments need review. Open the customer ledger and check the balance before recording again.', 'இணையமின்றிப் பதிவு செய்த கட்டணங்களைச் சரிபார்க்க வாடிக்கையாளர் கணக்கைத் திறக்கவும்.')}</p>}
         {preview && <p className="preview-note">{t('Phone preview · Sample data', 'கைபேசி முன்னோட்டம் · மாதிரித் தரவு')}</p>}
         <Routes>
           <Route path="/" element={<Dashboard workspace={profile} t={t} preview={preview} />} />
-          <Route path="/customers" element={preview ? <CustomersPreview t={t} /> : <Collections t={t} workspace={profile} />} />
-          <Route path="/operations" element={preview ? <PreviewOperations t={t} /> : <Operations t={t} workspace={profile} />} />
+          <Route path="/customers" element={preview ? <CustomersPreview t={t} /> : <Collections t={t} workspace={profile} ownerId={userId!} />} />
+          <Route path="/operations" element={preview ? <PreviewOperations t={t} /> : <Operations t={t} workspace={profile} ownerId={userId!} />} />
           {!preview && whatsappCampaignsEnabled && <Route path="/communication" element={<Communication t={t} />} />}
           <Route path="/reports" element={preview ? <section><h1>{messages.reports}</h1><p>{t('Connect Supabase to view live reports.', 'அறிக்கைகளைப் பார்க்க Supabase இணைக்கவும்.')}</p></section> : <Reports t={t} />} />
           <Route path="/settings" element={<section className="settings-panel">
@@ -209,6 +240,7 @@ function AppWorkspace({ language, setLanguage, recovery, setRecovery }: {
             <h2>{t('Business profile', 'வணிக விவரங்கள்')}</h2>
             <WorkspaceForm initial={profile} language={language} t={t} save={save} />
             <BillingAutomation t={t} />
+            {nativeAndroid && !preview && <ReminderNotifications t={t} />}
             {!preview && <AccountDeletion t={t} />}
             <div className="settings-buttons">
               {device.supported && <Button disabled={device.busy} className="secondary" onClick={() => void device.authenticate(device.enabled ? 'disable' : 'enable')}>

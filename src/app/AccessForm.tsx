@@ -1,5 +1,5 @@
 import { androidRecoveryUrl, nativeAndroid } from '../lib/platform'
-import { Fingerprint, Radio } from 'lucide-react'
+import { Fingerprint } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Button, Input } from '../components/ui'
 import { supabase } from '../lib/supabase'
@@ -59,7 +59,7 @@ export function AccessForm({ t, recovery, finishRecovery, enterPreview }: {
     <main className="access-layout">
       <section className="access-card">
         <div className="access-header">
-          <div className="access-brand"><span className="brand-icon"><Radio /></span><strong>NammaCable</strong></div>
+          <div className="access-brand"><img className="brand-icon" src="/nammacable-mark.svg" alt="" width="44" height="44" /><strong>NammaCable</strong></div>
 
         </div>
         <h1>{title}</h1>

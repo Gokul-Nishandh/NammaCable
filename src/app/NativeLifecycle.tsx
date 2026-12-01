@@ -4,14 +4,29 @@ import { Keyboard } from '@capacitor/keyboard'
 import { StatusBar, Style } from '@capacitor/status-bar'
 import { Network } from '@capacitor/network'
 import { SplashScreen } from '@capacitor/splash-screen'
+import { LocalNotifications } from '@capacitor/local-notifications'
+import { useNavigate } from 'react-router'
 import type { PluginListenerHandle } from '@capacitor/core'
 import { androidRecoveryUrl, nativeAndroid } from '../lib/platform'
 import { supabase } from '../lib/supabase'
 import type { Copy } from './workspace'
+import { reminderNotificationId, reminderReviewRoute, sundayNotificationId } from './ReminderNotifications'
 
 export function NativeLifecycle({ t, onRecovery }: { t: Copy; onRecovery: () => void }) {
+  const navigate = useNavigate()
   const [online, setOnline] = useState(navigator.onLine)
   const [recoveryFailed, setRecoveryFailed] = useState(false)
+
+  useEffect(() => {
+    if (!nativeAndroid) return
+    let active = true
+    const listener = LocalNotifications.addListener('localNotificationActionPerformed', ({ notification }) => {
+      if (!active) return
+      if (notification.id === reminderNotificationId) navigate(reminderReviewRoute)
+      if (notification.id === sundayNotificationId) navigate('/operations#insights')
+    })
+    return () => { active = false; void listener.then((handle) => handle.remove()).catch(() => {}) }
+  }, [navigate])
 
   useEffect(() => {
     let active = true

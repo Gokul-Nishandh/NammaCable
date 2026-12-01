@@ -6,9 +6,9 @@ export function operationChoices(t: Copy) {
   return [
     ['reminders', t('WhatsApp reminders', 'வாட்ஸ்அப் நினைவூட்டல்கள்')],
     ['announcements', t('Announcement', 'அறிவிப்பு')],
-    ['dm-go', 'DM GO'],
     ['collections', t('Collection walk', 'வசூல் நடைப்பயணம்')],
-    ['cases', t('Service cases', 'சேவை வழக்குகள்')],
+    ['insights', t('Sunday collection plan', 'ஞாயிறு வசூல் திட்டம்')],
+    ['calculator', t('Calculator', 'கணிப்பான்')],
     ['groups', t('Groups', 'குழுக்கள்')],
   ]
 }

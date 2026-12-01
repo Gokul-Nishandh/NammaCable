@@ -1,6 +1,6 @@
 import { ErrorToast } from './ErrorToast'
 import { previewGroups } from './PreviewOperations'
-import { Bell, CircleDollarSign, Megaphone, Search, Tv, Users, Wallet } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, Bell, ChartNoAxesColumn, CircleDollarSign, Megaphone, Search, Users, Wallet } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { money } from './Collections'
@@ -12,12 +12,62 @@ const actions = [
   { path: '/customers', icon: CircleDollarSign, en: 'Collect payment', ta: 'கட்டணம் வசூலி' },
   { path: '/operations#reminders', icon: Bell, en: 'Send reminders', ta: 'நினைவூட்டல் அனுப்பு' },
   { path: '/operations#announcements', icon: Megaphone, en: 'Announcement', ta: 'அறிவிப்பு' },
-  { path: '/operations#dm-go', icon: Tv, en: 'DM GO', ta: 'DM GO' },
+  { path: '/operations#insights', icon: Wallet, en: 'Sunday collection plan', ta: 'ஞாயிறு வசூல் திட்டம்' },
 ]
 
+type CollectionDay = { business_date: string; cash_paise: number; upi_paise: number }
+
+function recentDates() {
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kolkata', dateStyle: 'short' }).format(new Date())
+  const end = Date.parse(today)
+  return Array.from({ length: 7 }, (_, index) => new Date(end - (6 - index) * 86_400_000).toISOString().slice(0, 10))
+}
+
+function CollectionActivity({ days, t }: { days: CollectionDay[]; t: Copy }) {
+  const [selected, setSelected] = useState<string>()
+  const active = days.find((day) => day.business_date === selected) ?? days.at(-1)
+  const label = new Intl.DateTimeFormat(t('en-IN', 'ta-IN'), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
+  const weekday = new Intl.DateTimeFormat(t('en-IN', 'ta-IN'), { weekday: 'short', timeZone: 'UTC' })
+  const total = (day: CollectionDay) => day.cash_paise + day.upi_paise
+  const max = Math.max(1, ...days.map((day) => Math.abs(total(day))))
+  const baseline = days.some((day) => total(day) < 0) ? 50 : 96
+  return <div className="activity-panel">
+    <div className="dashboard-panel-heading">
+      <div><h2>{t('Collection activity', 'வசூல் விவரம்')}</h2><p>{t('Last 7 days · Net collections', 'கடந்த 7 நாட்கள் · நிகர வசூல்')}</p></div>
+      <Link className="dashboard-report-link" to="/reports">{t('Reports', 'அறிக்கைகள்')} <ArrowUpRight size={16} aria-hidden="true" /></Link>
+    </div>
+    {active && <>
+      <div className="activity-chart">
+        {days.map((day) => {
+          const amount = total(day)
+          const height = Math.max(2, Math.abs(amount) / max * (baseline - 2))
+          const date = new Date(day.business_date)
+          return <button className="activity-day" key={day.business_date} type="button"
+            aria-label={label.format(date) + ' · ' + money(amount)}
+            aria-pressed={active.business_date === day.business_date} onClick={() => setSelected(day.business_date)}>
+            <svg viewBox="0 0 32 100" aria-hidden="true">
+              <path d={`M0 ${baseline}H32`} className="activity-baseline" />
+              <rect className={amount < 0 ? 'activity-reversal' : 'activity-bar'} x="7" y={amount < 0 ? baseline : baseline - height}
+                width="18" height={height} rx="3" />
+            </svg>
+            <span>{weekday.format(date)}</span>
+          </button>
+        })}
+      </div>
+      <div className="activity-detail" aria-live="polite">
+        <strong>{label.format(new Date(active.business_date))}</strong>
+        <span>{t('Cash', 'ரொக்கம்')} <b>{money(active.cash_paise)}</b></span>
+        <span>UPI <b>{money(active.upi_paise)}</b></span>
+      </div>
+    </>}
+  </div>
+}
+
 export function Dashboard({ workspace, preview, t }: { workspace: Workspace; preview: boolean; t: Copy }) {
-  const [summary, setSummary] = useState<{ received_paise: number; billed_paise: number; allocated_paise: number; pending_paise: number; active_customers: number }>()
+  const [summary, setSummary] = useState<{ received_paise: number; billed_paise: number; pending_paise: number; active_customers: number }>()
+  const [activity, setActivity] = useState<CollectionDay[]>()
   const [failed, setFailed] = useState(false)
+  const [activityFailed, setActivityFailed] = useState(false)
   useEffect(() => {
     if (preview || !supabase) return
     let active = true
@@ -26,26 +76,53 @@ export function Dashboard({ workspace, preview, t }: { workspace: Workspace; pre
       if (error || !data) setFailed(true)
       else setSummary(data as typeof summary)
     })
+    const dates = recentDates()
+    void supabase.rpc('daily_collection_report', { p_from: dates[0], p_to: dates[6] }).then(({ data, error }) => {
+      if (!active) return
+      if (error || !data) setActivityFailed(true)
+      else setActivity(data as CollectionDay[])
+    })
     return () => { active = false }
   }, [preview])
-  const progress = preview ? 19 : summary?.billed_paise ? Math.round(summary.allocated_paise / summary.billed_paise * 100) : 0
-  const month = new Intl.DateTimeFormat(t('en-IN', 'ta-IN'), { month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' }).format(new Date())
+  const days = preview ? recentDates().map((business_date, index) => ({
+    business_date, cash_paise: [0, 4200, 0, 6800, 0, 3000, 0][index], upi_paise: [0, 0, 2500, 0, 0, 0, 3500][index],
+  })) : activity
   return (
     <div className="dashboard">
-      <header className="greeting"><div><h1>{t('Welcome', 'வரவேற்கிறோம்')}, {workspace.network_name} · {workspace.operator_name}</h1><p>{month}</p></div><span className="avatar">{Array.from(workspace.operator_name)[0]}</span></header>
-      <article className="collection-card">
-        <div><p>{t('This month’s collection', 'இந்த மாத வசூல்')}</p><strong>{preview ? '₹200' : summary ? money(summary.received_paise) : '—'}</strong></div>
-        <div className="collection-meta"><span>{preview ? '₹1,050' : summary ? money(summary.billed_paise) : '—'} {t('billed this month', 'இந்த மாத பில் தொகை')}</span><strong>{summary || preview ? progress + '% ' + t('allocated', 'ஒதுக்கப்பட்டது') : '—'}</strong></div>
-        <progress value={progress} max={100} aria-label={t('Monthly collection progress', 'மாத வசூல் நிலை')} />
-      </article>
-      {failed && <p role="alert">{t('Collection totals are unavailable. Reload to try again.', 'வசூல் மொத்தம் கிடைக்கவில்லை. மீண்டும் ஏற்றவும்.')}</p>}
-      <div className="metrics">
-        <Link className="metric-link" to="/customers"><span className="action-icon"><Users size={20} /></span><strong>{preview ? '4' : summary?.active_customers ?? '—'}</strong><p>{t('Active customers', 'செயலில் உள்ள வாடிக்கையாளர்கள்')}</p></Link>
-        <article><span className="action-icon"><Wallet size={20} /></span><strong>{preview ? '₹1,800' : summary ? money(summary.pending_paise) : '—'}</strong><p>{t('Total pending', 'மொத்த நிலுவை')}</p></article>
+      <header className="greeting"><h1>{t('Welcome', 'வரவேற்கிறோம்')}, {workspace.network_name} · {workspace.operator_name}</h1></header>
+      <div className="dashboard-totals">
+        <Link className="dashboard-total dashboard-total-primary" to="/reports">
+          <span className="action-icon"><ChartNoAxesColumn size={20} aria-hidden="true" /></span>
+          <span>{t('Collected this month', 'இந்த மாத வசூல்')}</span>
+          <strong>{preview ? '₹200' : summary ? money(summary.received_paise) : '—'}</strong>
+          <span>{t('Total billed this month', 'இந்த மாத மொத்த பில்')} · {preview ? '₹1,050' : summary ? money(summary.billed_paise) : '—'}</span>
+          <ArrowUpRight className="dashboard-arrow" size={18} aria-hidden="true" />
+        </Link>
+        <Link className="dashboard-total" to="/customers">
+          <span className="action-icon"><Users size={20} aria-hidden="true" /></span>
+          <span>{t('Active customers', 'செயலில் உள்ள வாடிக்கையாளர்கள்')}</span>
+          <strong>{preview ? '4' : summary?.active_customers ?? '—'}</strong>
+          <ArrowUpRight className="dashboard-arrow" size={18} aria-hidden="true" />
+        </Link>
+        <Link className="dashboard-total" to="/operations#collections">
+          <span className="action-icon"><Wallet size={20} aria-hidden="true" /></span>
+          <span>{t('Total pending', 'மொத்த நிலுவை')}</span>
+          <strong>{preview ? '₹1,800' : summary ? money(summary.pending_paise) : '—'}</strong>
+          <ArrowUpRight className="dashboard-arrow" size={18} aria-hidden="true" />
+        </Link>
       </div>
-      <div><h2>{t('Quick actions', 'விரைவு செயல்கள்')}</h2>
+      {failed && <p role="alert">{t('Collection totals are unavailable. Reload to try again.', 'வசூல் மொத்தம் கிடைக்கவில்லை. மீண்டும் ஏற்றவும்.')}</p>}
+      <div className="dashboard-work">
+        {days ? <CollectionActivity days={days} t={t} /> : <div className="activity-panel">
+          <h2>{t('Collection activity', 'வசூல் விவரம்')}</h2>
+          <p role={activityFailed ? 'alert' : 'status'}>{activityFailed
+            ? t('Collection activity is unavailable.', 'வசூல் விவரம் கிடைக்கவில்லை.')
+            : t('Loading collection activity…', 'வசூல் விவரம் ஏற்றப்படுகிறது…')}</p>
+        </div>}
+        <div className="dashboard-actions"><h2>{t('Quick actions', 'விரைவு செயல்கள்')}</h2>
         <div className="quick-actions">
-          {actions.map(({ path, icon: Icon, en, ta }) => <Link key={path} to={path}><span className="action-icon"><Icon size={22} /></span>{t(en, ta)}</Link>)}
+          {actions.map(({ path, icon: Icon, en, ta }) => <Link key={path} to={path}><span className="action-icon"><Icon size={20} aria-hidden="true" /></span>{t(en, ta)}<ArrowRight size={16} className="quick-action-arrow" aria-hidden="true" /></Link>)}
+        </div>
         </div>
       </div>
     </div>

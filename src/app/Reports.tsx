@@ -5,12 +5,13 @@ import { Button, Input } from '../components/ui'
 import { supabase } from '../lib/supabase'
 import { businessMonth, money, paise } from './Collections'
 import type { Copy } from './workspace'
+import { GroupInsights, type GroupBalance } from './CollectionInsights'
 
 type Day = { business_date: string; cash_paise: number; upi_paise: number; expense_paise: number; cash_at_close_paise: number | null; counted_cash_paise: number | null; closing_notes: string | null }
 
 const businessDate = () => new Intl.DateTimeFormat('sv-SE', { dateStyle: 'short', timeZone: 'Asia/Kolkata' }).format(new Date())
 
-type BillReport = { bill_id: string; group_name: string | null; customer_number: number; customer_name: string;
+export type BillReport = { bill_id: string; group_name: string | null; customer_number: number; customer_name: string;
   box_number: string | null; billing_month: string; billed_on: string; bill_paise: number;
   paid_paise: number; outstanding_paise: number; status: string; cash_in_range_paise: number; upi_in_range_paise: number }
 
@@ -39,6 +40,31 @@ async function loadBillReport(from: string, to: string, group: string): Promise<
     rows.push(...data)
     if (data.length < size) return rows
   }
+}
+
+export function SundayPlan({ t }: { t: Copy }) {
+  const [plan, setPlan] = useState<{ rows: BillReport[]; balances: GroupBalance[] }>()
+  const [failed, setFailed] = useState(false)
+  const to = businessDate()
+  const from = to.slice(0, 7) + '-01'
+  const date = new Date(to + 'T00:00:00Z')
+  date.setUTCDate(date.getUTCDate() + (7 - date.getUTCDay()) % 7)
+  const sunday = new Intl.DateTimeFormat(t('en-IN', 'ta-IN'), {
+    dateStyle: 'long', timeZone: 'UTC',
+  }).format(date)
+  useEffect(() => {
+    let active = true
+    void Promise.all([loadBillReport(from, to, ''), supabase!.rpc('collection_group_balances')]).then(([rows, result]) => {
+      if (result.error) throw result.error
+      if (active) setPlan({ rows, balances: result.data })
+    })
+      .catch(() => { if (active) setFailed(true) })
+    return () => { active = false }
+  }, [from, to])
+  return plan ? <GroupInsights t={t} {...plan} from={from} to={to} sunday={sunday} /> : <p role={failed ? 'alert' : 'status'}>
+    {failed ? t('Could not load the Sunday plan.', 'ஞாயிறு திட்டத்தை ஏற்ற முடியவில்லை.')
+      : t('Loading the Sunday plan…', 'ஞாயிறு திட்டம் ஏற்றப்படுகிறது…')}
+  </p>
 }
 
 export function Reports({ t }: { t: Copy }) {
@@ -111,6 +137,7 @@ export function Reports({ t }: { t: Copy }) {
   const totals = days.reduce((sum, day) => ({ cash: sum.cash + day.cash_paise, upi: sum.upi + day.upi_paise, expense: sum.expense + day.expense_paise }), { cash: 0, upi: 0, expense: 0 })
   return <section className="ledger">
     <h1>{t('Reports and closing', 'அறிக்கைகள் மற்றும் தினசரி கணக்கு')}</h1>
+    {!billLoading && !billError && <GroupInsights t={t} rows={billRows} from={range.from} to={range.to} />}
     <article className="ledger-panel">
       <form className="form-stack" onSubmit={(event) => {
         event.preventDefault()

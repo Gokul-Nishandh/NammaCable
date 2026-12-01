@@ -2,6 +2,7 @@
 import { useLocation, useNavigate } from 'react-router'
 import { Button, Input } from '../components/ui'
 import { ErrorToast } from './ErrorToast'
+import { Calculator } from './Calculator'
 import { OperationPicker, operationChoices } from './OperationPicker'
 import type { Copy } from './workspace'
 
@@ -43,7 +44,7 @@ export function PreviewOperations({ t }: { t: Copy }) {
         <Button type="submit">{t('Create group', 'குழுவை உருவாக்கு')}</Button>
       </form>
       <ul>{groups.map((name) => <li key={name}>{name}</li>)}</ul>
-    </article> : choice && <article className="ledger-panel">
+    </article> : choice?.[0] === 'calculator' ? <Calculator t={t} /> : choice && <article className="ledger-panel">
       <h2>{choice[1]}</h2><p>{t('Connect Supabase to use this operation.', 'இந்தச் செயலுக்கு Supabase இணைக்கவும்.')}</p>
     </article>}
   </section>

@@ -4,19 +4,20 @@ import { nativeAndroid, openExternal } from '../lib/platform'
 import { whatsappCampaignsEnabled } from './Communication'
 import { operationChoices } from './OperationPicker'
 import { ErrorToast } from './ErrorToast'
-import { DmGo } from './DmGo'
+import { SundayPlan } from './Reports'
+import { Calculator } from './Calculator'
+import { ReminderNotifications } from './ReminderNotifications'
+import { readSnapshot, saveSnapshot } from './offlineCollections'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { Button, Input } from '../components/ui'
 import { supabase } from '../lib/supabase'
-import { money } from './Collections'
+import { CustomerLedger, money, type Bill as LedgerBill, type Customer } from './Collections'
 import type { Copy, Language, Workspace } from './workspace'
 
-type Customer = { id: string; customer_number: number; display_name: string; phone_e164: string | null; route_group: string | null; service_address: string | null; box_number: string | null; active: boolean }
 type Contact = { customer_id: string; phone_e164: string; messaging_locale: 'en' | 'ta' }
-type Bill = { customer_id: string; billing_month: string; outstanding_paise: number }
-type ServiceCase = { id: string; customer_id: string | null; kind: string; details: string; due_on: string | null; route_group: string | null; resolved_at: string | null; resolution: string | null }
+type Bill = LedgerBill & { customer_id: string }
 
 async function listAll<T>(query: { range(from: number, through: number): PromiseLike<{ data: T[] | null; error: { message: string } | null }> }) {
   const results: T[] = []
@@ -30,13 +31,12 @@ async function listAll<T>(query: { range(from: number, through: number): Promise
   }
 }
 
-export function Operations({ t, workspace }: { t: Copy; workspace: Workspace }) {
+export function Operations({ t, workspace, ownerId }: { t: Copy; workspace: Workspace; ownerId: string }) {
   const [customers, setCustomers] = useState<Customer[]>([])
   const [contacts, setContacts] = useState<Contact[]>([])
   const [bills, setBills] = useState<Bill[]>([])
-  const [cases, setCases] = useState<ServiceCase[]>([])
-  const [kind, setKind] = useState('complaint')
-  const { hash, search } = useLocation()
+  const { hash, search, key } = useLocation()
+  const reviewReminders = new URLSearchParams(search).get('review') === 'whatsapp'
   const [customerId, setCustomerId] = useState(() => new URLSearchParams(search).get('customer') ?? '')
   const [reminderLanguage, setReminderLanguage] = useState<Language>()
   const [group, setGroup] = useState('')
@@ -44,6 +44,7 @@ export function Operations({ t, workspace }: { t: Copy; workspace: Workspace }) 
   const selection = useRef<HTMLSelectElement>(null)
   const [revision, setRevision] = useState(0)
   const [ready, setReady] = useState(false)
+  const [cached, setCached] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
@@ -53,24 +54,46 @@ export function Operations({ t, workspace }: { t: Copy; workspace: Workspace }) 
   const [savedGroups, setSavedGroups] = useState<string[]>([])
   const operation = operationChoices(t).find(([key]) => '#' + key === hash)?.[0] ?? 'reminders'
   useEffect(() => {
+    const params = new URLSearchParams(search)
+    const requested = params.get('group')
+    if (params.has('ungrouped') || requested !== null) {
+      setGroup(requested === null ? 'ungrouped' : 'group:' + requested)
+      setVisit(0)
+    }
+  }, [search])
+  useEffect(() => {
+    if (operation === 'calculator' || operation === 'insights') return
     let current = true
+    setReady(false)
     const db = supabase!
     void Promise.all([
-      listAll(db.from('customers').select('id,customer_number,display_name,phone_e164,route_group,service_address,box_number,active').order('customer_number')),
+      listAll(db.from('customers').select('id,customer_number,display_name,phone_e164,route_group,service_address,box_number,active,monthly_fee_paise,preferred_method,messaging_locale').order('customer_number')),
       listAll(db.from('whatsapp_contacts').select('customer_id,phone_e164,messaging_locale').order('customer_id')),
-      listAll(db.from('billing_balances').select('customer_id,billing_month,outstanding_paise').gt('outstanding_paise', 0).order('billing_month').order('id')),
-      db.from('service_cases').select('id,customer_id,kind,details,due_on,route_group,resolved_at,resolution').order('opened_at', { ascending: false }).limit(100),
+      listAll(db.from('billing_balances').select('id,customer_id,billing_month,outstanding_paise,total_paise,status').gt('outstanding_paise', 0).order('billing_month').order('id')),
       listAll(db.from('customer_groups').select('name').order('name')),
-    ]).then(([directory, permissions, balances, service, groupList]) => {
+    ]).then(([directory, permissions, balances, groupList]) => {
       if (!current) return
-      const error = service.error
-      if (error) { setLoadError(error.message); setLoadToast(error.message); return }
       setCustomers(directory); setContacts(permissions as Contact[])
-      setSavedGroups(groupList.map((group) => group.name)); setBills(balances); setCases(service.data as ServiceCase[])
+      const groups = groupList.map((group) => group.name)
+      setSavedGroups(groups); setBills(balances); setCached(false)
+      saveSnapshot(ownerId, 'walk', { directory, balances, groups })
       setLoadError(''); setReady(true)
-    }).catch((error: Error) => { if (current) { setLoadError(error.message); setLoadToast(error.message) } })
+    }).catch((error: Error) => {
+      if (!current) return
+      const saved = readSnapshot<{ directory: Customer[]; balances: Bill[]; groups: string[] }>(ownerId, 'walk')
+      if (saved && operation === 'collections') {
+        setCustomers(saved.directory); setBills(saved.balances); setSavedGroups(saved.groups)
+        setContacts([]); setCached(true); setLoadError(''); setReady(true)
+      } else { setLoadError(error.message); setLoadToast(error.message) }
+    })
     return () => { current = false }
-  }, [revision])
+  }, [revision, key, ownerId, operation])
+
+  useEffect(() => {
+    const reload = () => setRevision((value) => value + 1)
+    window.addEventListener('online', reload)
+    return () => window.removeEventListener('online', reload)
+  }, [])
 
   async function submit(event: FormEvent<HTMLFormElement>, action: (fields: FormData) => PromiseLike<{ error: { message: string } | null }>) {
     event.preventDefault()
@@ -92,9 +115,11 @@ export function Operations({ t, workspace }: { t: Copy; workspace: Workspace }) 
   const pending = bills.filter((bill) => bill.customer_id === customerId)
   const groups = [...new Set([...savedGroups, ...customers.flatMap((customer) => customer.route_group ? [customer.route_group] : [])])].sort()
   const dueCustomers = new Set(bills.map((bill) => bill.customer_id))
-  const route = customers.filter((customer) => customer.active && dueCustomers.has(customer.id) && (!group || customer.route_group === group))
+  const optedInCustomers = new Set(contacts.map((contact) => contact.customer_id))
+  const reminderCustomers = customers.filter((customer) => customer.active && dueCustomers.has(customer.id) && optedInCustomers.has(customer.id))
+  const route = customers.filter((customer) => customer.active && dueCustomers.has(customer.id)
+    && (!group || (group === 'ungrouped' ? customer.route_group === null : 'group:' + customer.route_group === group)))
   const stop = route[visit % Math.max(route.length, 1)]
-  const kinds: Record<string, string> = { complaint: t('Complaint', 'புகார்'), outage: t('Outage', 'சேவைத் தடை'), follow_up: t('Payment follow-up', 'கட்டணப் பின்தொடர்வு') }
   const locale = reminderLanguage ?? contact?.messaging_locale ?? (t('en', 'ta') as Language)
   const reminderText = paymentReminder(workspace, locale, pending, money, selected?.display_name)
   function openWhatsApp(event: React.MouseEvent<HTMLAnchorElement>) {
@@ -114,10 +139,18 @@ export function Operations({ t, workspace }: { t: Copy; workspace: Workspace }) 
       </Button>)}
     </div>
     {loadError && <p><Button onClick={() => setRevision((value) => value + 1)}>{t('Retry', 'மீண்டும் முயலவும்')}</Button></p>}
-    {!ready && !loadError && <p role="status">{t('Loading operations…', 'செயல்பாடுகள் ஏற்றப்படுகின்றன…')}</p>}
+    {!ready && !loadError && operation !== 'calculator' && operation !== 'insights' && <p role="status">{t('Loading operations…', 'செயல்பாடுகள் ஏற்றப்படுகின்றன…')}</p>}
     <ErrorToast message={error || loadToast} dismiss={() => { setError(''); setLoadToast('') }} t={t} />{message && <p role="status">{message}</p>}
+    {operation === 'calculator' && <Calculator t={t} />}
+    {operation === 'insights' && <><SundayPlan t={t} />{nativeAndroid && <ReminderNotifications t={t} sunday />}</>}
     {ready && !loadError && <>
-      {(operation === 'reminders' || operation === 'announcements' || operation === 'dm-go') &&
+      {operation === 'reminders' && reviewReminders && <section className="ledger-panel">
+        <h2>{t('Customers ready for a WhatsApp reminder', 'வாட்ஸ்அப் நினைவூட்டலுக்குத் தகுதியான வாடிக்கையாளர்கள்')}</h2>
+        {reminderCustomers.length ? <ul>{reminderCustomers.map((customer) => <li key={customer.id}>
+          <Link to={'/customers?customer=' + customer.customer_number}>{customer.display_name} · #{customer.customer_number}</Link>
+        </li>)}</ul> : <p>{t('No opted-in customers currently have an outstanding balance.', 'ஒப்புதல் அளித்த வாடிக்கையாளர்களுக்கு தற்போது நிலுவை இல்லை.')}</p>}
+      </section>}
+      {(operation === 'reminders' || operation === 'announcements') &&
         <label className="ledger-label">{t('Customer', 'வாடிக்கையாளர்')}<select ref={selection} className="input" value={customerId} onChange={(event) => { setCustomerId(event.target.value); setReminderLanguage(undefined) }}>
           <option value="">{t('Select customer', 'வாடிக்கையாளரைத் தேர்வு செய்')}</option>{customerOptions}
         </select></label>
@@ -159,43 +192,26 @@ export function Operations({ t, workspace }: { t: Copy; workspace: Workspace }) 
         </details> : <AnnouncementQueue contacts={contacts} customerId={customerId}
           network={workspace.network_name} t={t} onError={setError} />)}
       </article>
-      <article className="ledger-panel" hidden={operation !== 'dm-go'}>
-        <h2>DM GO</h2>
-        {!selected?.box_number && <Button className="secondary" onClick={() => selection.current?.focus()}>{t('Choose a customer with a set-top box', 'பெட்டி உள்ள வாடிக்கையாளரைத் தேர்வு செய்')}</Button>}
-        <DmGo t={t} customer={selected} />
-      </article>
-      <article className="ledger-panel" hidden={operation !== 'collections'}>
+      {operation === 'collections' && <article className="ledger-panel">
         <h2>{t('Collection walk', 'வசூல் நடைப்பயணம்')}</h2>
         <label>{t('Group', 'குழு')}<select className="input" value={group} onChange={(event) => { setGroup(event.target.value); setVisit(0) }}>
-          <option value="">{t('All groups', 'அனைத்து குழுக்கள்')}</option>{groups.map((name) => <option key={name}>{name}</option>)}
+          <option value="">{t('All groups', 'அனைத்து குழுக்கள்')}</option>
+          <option value="ungrouped">{t('No group', 'குழு இல்லை')}</option>
+          {groups.map((name) => <option value={'group:' + name} key={name}>{name}</option>)}
         </select></label>
-        {stop ? <><p><strong>{stop.display_name}</strong> · #{stop.customer_number}</p><p>{stop.service_address}</p>
-          <div className="settings-buttons"><Link className="button" to={'/customers?customer=' + stop.customer_number}>{t('Open collections', 'வசூலைத் திற')}</Link>
-            <Button className="secondary" onClick={() => setVisit((index) => (index + 1) % route.length)}>{t('Next customer', 'அடுத்த வாடிக்கையாளர்')}</Button></div></> : <p>{t('No customers with outstanding bills in this group.', 'இந்த வழித்தடத்தில் நிலுவை பில்கள் இல்லை.')}</p>}
-      </article>
-      <article className="ledger-panel" hidden={operation !== 'cases'}>
-        <form className="form-stack" onSubmit={(event) => submit(event, (fields) => supabase!.from('service_cases').insert({
-          kind, customer_id: kind === 'outage' ? null : fields.get('customer'),
-          route_group: kind === 'outage' ? fields.get('route') : null, details: String(fields.get('details')).trim(),
-          due_on: kind === 'follow_up' ? fields.get('due') : null,
-          outage_id: kind === 'complaint' ? fields.get('outage') || null : null,
-        }))}>
-          <h2>{t('Service cases and follow-ups', 'சேவை வழக்குகள் மற்றும் பின்தொடர்வுகள்')}</h2>
-          <label>{t('Type', 'வகை')}<select className="input" value={kind} onChange={(event) => setKind(event.target.value)}>{Object.entries(kinds).map(([key, label]) => <option value={key} key={key}>{label}</option>)}</select></label>
-          {kind === 'outage' ? <label>{t('Affected group', 'பாதிக்கப்பட்ட குழு')}<select name="route" required defaultValue=""><option value="">{t('Select a group', 'குழுவைத் தேர்வு செய்')}</option>{groups.map((name) => <option key={name}>{name}</option>)}</select></label> :
-            <label>{t('Customer', 'வாடிக்கையாளர்')}<select name="customer" className="input" required defaultValue=""><option value="">{t('Select customer', 'வாடிக்கையாளரைத் தேர்வு செய்')}</option>{customerOptions}</select></label>}
-          {kind === 'follow_up' && <label>{t('Promised payment date', 'உறுதியளித்த கட்டணத் தேதி')}<Input type="date" name="due" required /></label>}
-          {kind === 'complaint' && <label>{t('Associated outage', 'தொடர்புடைய சேவைத் தடை')}<select name="outage" className="input"><option value="">{t('None', 'இல்லை')}</option>{cases.filter((item) => item.kind === 'outage' && !item.resolved_at).map((item) => <option key={item.id} value={item.id}>{item.route_group} · {item.details}</option>)}</select></label>}
-          <label>{t('Details', 'விவரங்கள்')}<textarea className="input" name="details" required maxLength={1000} /></label>
-          <Button disabled={busy} type="submit">{t('Add case', 'வழக்கைச் சேர்')}</Button>
-        </form>
-        {cases.map((item) => <details key={item.id}><summary>{kinds[item.kind]} · {item.due_on ?? item.route_group ?? customers.find((customer) => customer.id === item.customer_id)?.display_name} · {item.resolved_at ? t('Resolved', 'தீர்க்கப்பட்டது') : t('Open', 'திறந்துள்ளது')}</summary>
-          <p>{item.details}</p>
-          {item.resolved_at ? <p>{item.resolution}</p> : <form className="form-stack" onSubmit={(event) => submit(event, (fields) => supabase!.rpc('resolve_service_case', { p_case_id: item.id, p_resolution: String(fields.get('resolution')) }))}>
-            <label>{t('Resolution', 'தீர்வு')}<Input name="resolution" required maxLength={1000} /></label><Button disabled={busy} type="submit">{t('Resolve case', 'வழக்கை முடி')}</Button>
-          </form>}
-        </details>)}
-      </article>
+        {cached && <p>{t('Using the last saved collection walk.', 'கடைசியாக சேமித்த வசூல் பட்டியல் பயன்படுத்தப்படுகிறது.')}</p>}
+        {stop ? <>
+          <div className="ledger-heading">
+            <p>{visit % route.length + 1} / {route.length} · {stop.service_address}</p>
+            <div className="settings-buttons">
+              <Button className="secondary" disabled={route.length < 2} onClick={() => setVisit((index) => (index + route.length - 1) % route.length)}>{t('Previous', 'முந்தையவர்')}</Button>
+              <Button disabled={route.length < 2} onClick={() => setVisit((index) => (index + 1) % route.length)}>{t('Next customer', 'அடுத்த வாடிக்கையாளர்')}</Button>
+            </div>
+          </div>
+          <CustomerLedger key={stop.id} customer={stop} refresh={revision} t={t} workspace={workspace} ownerId={ownerId}
+            walkBills={bills.filter((bill) => bill.customer_id === stop.id)} />
+        </> : <p>{t('No customers with outstanding bills in this group.', 'இந்த குழுவில் நிலுவை பில்கள் இல்லை.')}</p>}
+      </article>}
       <article className="ledger-panel" hidden={operation !== 'groups'}>
         <h2>{t('Groups', 'குழுக்கள்')}</h2>
         <form className="form-stack" onSubmit={(event) => submit(event, async (fields) => {

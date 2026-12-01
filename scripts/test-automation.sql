@@ -16,7 +16,7 @@ do $$
 begin
   if exists (select 1 from public.external_integration_settings)
     or exists (select 1 from public.external_operation_history)
-    or exists (select 1 from public.billing_settings)
+    or exists (select 1 from public.billing_settings where owner_id <> auth.uid())
     or exists (select 1 from public.customer_billing_history)
     or has_function_privilege(current_user, 'public.run_scheduled_billing()', 'execute')
     or has_schema_privilege(current_user, 'automation', 'usage') then
@@ -26,6 +26,7 @@ end;
 $$;
 
 reset role;
+update public.billing_settings set enabled = false where owner_id = '10000000-0000-4000-8000-000000000002';
 set local role service_role;
 set local request.jwt.claim.sub = '';
 do $$

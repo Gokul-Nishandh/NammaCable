@@ -8,9 +8,10 @@ import { Button, Input } from '../components/ui'
 import { supabase } from '../lib/supabase'
 import type { Copy, Workspace } from './workspace'
 import { CustomerImport } from './CustomerImport'
+import { acknowledgeRejectedPayment, paymentsChanged, queuePayment, queuedPayments, readSnapshot, saveSnapshot } from './offlineCollections'
 
-type Customer = { id: string; customer_number: number; display_name: string; monthly_fee_paise: number | null; preferred_method: 'cash' | 'upi'; active: boolean; phone_e164: string | null; service_address: string | null; route_group: string | null; box_number: string | null; messaging_locale: string }
-type Bill = { id: string; billing_month: string; total_paise: number; outstanding_paise: number; status: string }
+export type Customer = { id: string; customer_number: number; display_name: string; monthly_fee_paise: number | null; preferred_method: 'cash' | 'upi'; active: boolean; phone_e164: string | null; service_address: string | null; route_group: string | null; box_number: string | null; messaging_locale: string }
+export type Bill = { id: string; billing_month: string; total_paise: number; outstanding_paise: number; status: string }
 type Payment = { id: string; amount_paise: number; method: string; reference: string | null; receipts: { id: string; issued_at: string; network_name: string; customer_name: string } | null; payment_reversals: { reason: string } | null; payment_allocations: { bill_id: string; amount_paise: number }[] }
 
 export const businessMonth = () => new Intl.DateTimeFormat('sv-SE', {
@@ -32,7 +33,7 @@ function fail(error: unknown) {
     ? String(error.message) : 'The request could not be completed.'
 }
 
-export function Collections({ t, workspace }: { t: Copy; workspace: Workspace }) {
+export function Collections({ t, workspace, ownerId }: { t: Copy; workspace: Workspace; ownerId: string }) {
   const [params] = useSearchParams()
   const routeCustomer = params.get('customer')
   const [query, setQuery] = useState(routeCustomer ?? '')
@@ -148,22 +149,10 @@ export function Collections({ t, workspace }: { t: Copy; workspace: Workspace })
     } finally { setBusy(false) }
   }
 
-  async function generate() {
-    setBusy(true); setError(''); setMessage('')
-    try {
-      const { data, error } = await supabase!.rpc('generate_current_month_bills')
-      if (error) throw error
-      setRefresh((value) => value + 1)
-      setMessage(t(`Bills created: ${data}`, `உருவாக்கப்பட்ட பில்கள்: ${data}`))
-    } catch (error) { setError(fail(error)) }
-    finally { setBusy(false) }
-  }
-
   return <section className="ledger">
     <h1>{t('Customers and collections', 'வாடிக்கையாளர்கள் மற்றும் வசூல்')}</h1>
     <div className="settings-buttons">
       <Button disabled={busy} onClick={() => { setSelected(undefined); setEditing(true) }}>{t('Add customer', 'வாடிக்கையாளரைச் சேர்')}</Button>
-      <Button className="secondary" disabled={busy} onClick={generate}>{t('Generate current month bills', 'இந்த மாத பில்களை உருவாக்கு')}</Button>
     </div>
     <dialog ref={archiveDialog} className="operation-picker" aria-labelledby="archive-customer-title"
       onClose={() => setArchiveTarget(undefined)} onCancel={(event) => { if (busy) event.preventDefault() }}>
@@ -210,7 +199,7 @@ export function Collections({ t, workspace }: { t: Copy; workspace: Workspace })
       </li>)}</ul> : <p>{t('No customers found.', 'வாடிக்கையாளர்கள் இல்லை.')}</p>}
     {customers.length === 100 && loadedQuery === search && <p>{t('Showing up to 100 results. Refine your search to find a specific customer.', '100 முடிவுகள் வரை காட்டப்படும். தேடலைச் சுருக்கவும்.')}</p>}
 
-    {selected && !editing && <CustomerLedger key={selected.id} customer={selected} refresh={refresh} onEdit={() => setEditing(true)} onArchive={() => setArchiveTarget(selected)} t={t} workspace={workspace} />}
+    {selected && !editing && <CustomerLedger key={selected.id} customer={selected} refresh={refresh} onEdit={() => setEditing(true)} onArchive={() => setArchiveTarget(selected)} t={t} workspace={workspace} ownerId={ownerId} />}
   </section>
 }
 
@@ -220,7 +209,10 @@ function MethodField({ initial, t }: { initial: string; t: Copy }) {
   </label>
 }
 
-function CustomerLedger({ customer, refresh, onEdit, onArchive, t, workspace }: { customer: Customer; refresh: number; onEdit: () => void; onArchive: () => void; t: Copy; workspace: Workspace }) {
+export function CustomerLedger({ customer, refresh, onEdit, onArchive, t, workspace, ownerId, walkBills }: {
+  customer: Customer; refresh: number; onEdit?: () => void; onArchive?: () => void; t: Copy; workspace: Workspace
+  ownerId: string; walkBills?: Bill[]
+}) {
   const [bills, setBills] = useState<Bill[]>([])
   const [payments, setPayments] = useState<Payment[]>([])
   const [contact, setContact] = useState<{ phone_e164: string; messaging_locale: string } | null>(null)
@@ -237,9 +229,21 @@ function CustomerLedger({ customer, refresh, onEdit, onArchive, t, workspace }: 
   const [quickNotice, setQuickNotice] = useState('')
   const [quickPayPending, setQuickPayPending] = useState<string>()
   const month = businessMonth() + '-01'
+  const [cached, setCached] = useState(false)
+  const pendingPayments = queuedPayments(ownerId)
+
+  useEffect(() => {
+    const reload = () => setRevision((value) => value + 1)
+    window.addEventListener('online', reload)
+    window.addEventListener(paymentsChanged, reload)
+    return () => {
+      window.removeEventListener('online', reload)
+      window.removeEventListener(paymentsChanged, reload)
+    }
+  }, [])
 
   async function payMonth(bill: Bill) {
-    if (paymentInFlight.current || bill.outstanding_paise <= 0) return
+    if (paymentInFlight.current || bill.outstanding_paise <= 0 || pendingPayments.some((item) => item.bill === bill.id)) return
     paymentInFlight.current = true
     setBusy(true)
     setQuickPayPending(bill.id)
@@ -248,7 +252,15 @@ function CustomerLedger({ customer, refresh, onEdit, onArchive, t, workspace }: 
     const payload = { p_customer_id: customer.id, p_method: quickMethod,
       p_amount_paise: bill.outstanding_paise, p_allocations: { [bill.id]: bill.outstanding_paise } }
     try {
-      const { data, error } = await supabase!.rpc('record_payment', { ...payload, p_request_id: requestId(payload) })
+      const id = requestId(payload)
+      const saveForSync = () => {
+        queuePayment(ownerId, { customer: customer.id, bill: bill.id, method: quickMethod, amount: bill.outstanding_paise, request: id })
+        retry.current = null
+        setQuickNotice(t('Saved on this device for sync.', 'ஒத்திசைக்க இந்தச் சாதனத்தில் சேமிக்கப்பட்டது.'))
+      }
+      if (!navigator.onLine) { saveForSync(); return }
+      const { data, error, status } = await supabase!.rpc('record_payment', { ...payload, p_request_id: id })
+      if (error && (status === 0 || status >= 500)) { saveForSync(); return }
       if (error) throw error
       retry.current = null
       setBills((rows) => rows.map((row) => row.id === bill.id ? { ...row, outstanding_paise: 0, status: 'paid' } : row))
@@ -276,16 +288,8 @@ function CustomerLedger({ customer, refresh, onEdit, onArchive, t, workspace }: 
     void (async () => {
       try {
         const readBills = () => db.from('billing_balances').select('id,billing_month,total_paise,outstanding_paise,status').eq('customer_id', customer.id).order('billing_month')
-        let billRows = await readBills()
+        const billRows = await readBills()
         if (billRows.error) throw billRows.error
-        if (active && customer.active && customer.monthly_fee_paise && !billRows.data.some((bill) => bill.billing_month === month)) {
-          const { error } = await db.rpc('create_monthly_bill', {
-            p_customer_id: customer.id, p_billing_month: month,
-            p_items: [{ description: 'Monthly cable service', amount_paise: customer.monthly_fee_paise }],
-          })
-          if (error) throw error
-          billRows = await readBills()
-        }
         const [paymentRows, contactRow] = await Promise.all([
           db.from('payments').select('id,amount_paise,method,reference,receipts(id,issued_at,network_name,customer_name),payment_reversals(reason),payment_allocations(bill_id,amount_paise)').eq('customer_id', customer.id).order('recorded_at', { ascending: false }).limit(100),
           db.from('whatsapp_contacts').select('phone_e164,messaging_locale').eq('customer_id', customer.id).maybeSingle(),
@@ -294,15 +298,23 @@ function CustomerLedger({ customer, refresh, onEdit, onArchive, t, workspace }: 
         if (error) throw error
         if (active) {
           setBills(billRows.data as Bill[])
+          saveSnapshot(ownerId, 'bills.' + customer.id, billRows.data)
+          setCached(false)
           setContact(contactRow.error ? null : contactRow.data)
           setPayments((paymentRows.data ?? []) as unknown as Payment[])
           setLoadError('')
         }
-      } catch (error) { if (active) setLoadError(fail(error)) }
+      } catch (error) {
+        if (!active) return
+        const saved = walkBills ?? readSnapshot<Bill[]>(ownerId, 'bills.' + customer.id)
+        if (saved) {
+          setBills(saved); setCached(true); setLoadError(''); setContact(null); setPayments([])
+        } else setLoadError(fail(error))
+      }
       finally { if (active) setLoaded(true) }
     })()
     return () => { active = false }
-  }, [customer.id, customer.active, customer.monthly_fee_paise, month, refresh, revision])
+  }, [customer.id, ownerId, refresh, revision, walkBills])
 
   async function submit(event: FormEvent<HTMLFormElement>, action: (fields: FormData) => Promise<void>) {
     event.preventDefault()
@@ -320,9 +332,10 @@ function CustomerLedger({ customer, refresh, onEdit, onArchive, t, workspace }: 
   }
 
   const [openBill, setOpenBill] = useState<string>()
-  const [dueOnly, setDueOnly] = useState(false)
+  const [dueOnly, setDueOnly] = useState(Boolean(walkBills))
   const outstanding = bills.filter((bill) => bill.outstanding_paise > 0)
-  const visibleBills = bills.filter((bill) => bill.billing_month.startsWith(year))
+  const availableForAllocation = outstanding.filter((bill) => !pendingPayments.some((payment) => payment.bill === bill.id))
+  const visibleBills = dueOnly ? outstanding : bills.filter((bill) => bill.billing_month.startsWith(year))
   const activeReceipt = payments.find((payment) => payment.receipts?.id === receipt)
   const receiptLanguage = contact ? (contact.messaging_locale === 'ta' ? 'ta' : 'en') : t('en', 'ta') as 'en' | 'ta'
   const receiptCopy = (english: string, tamil: string) => receiptLanguage === 'ta' ? tamil : english
@@ -345,8 +358,18 @@ function CustomerLedger({ customer, refresh, onEdit, onArchive, t, workspace }: 
   const monthLabel = (date: string) => new Intl.DateTimeFormat(locale, { month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }).format(new Date(date))
   const statuses: Record<string, string> = { paid: t('Paid', 'செலுத்தப்பட்டது'), partial: t('Partial', 'பகுதி'), unpaid: t('Unpaid', 'செலுத்தப்படவில்லை') }
   return <div className="ledger">
-    <div className="ledger-heading"><h2>{customer.display_name} · #{customer.customer_number}</h2><Button className="secondary" disabled={busy} onClick={onEdit}>{t('Edit customer', 'திருத்து')}</Button>
-      {customer.active && <Button className="secondary danger-text" disabled={busy} onClick={onArchive}>{t('Delete customer', 'வாடிக்கையாளரை நீக்கு')}</Button>}</div>
+    <div className="ledger-heading"><h2>{customer.display_name} · #{customer.customer_number}</h2>{onEdit && <Button className="secondary" disabled={busy} onClick={onEdit}>{t('Edit customer', 'திருத்து')}</Button>}
+      {customer.active && onArchive && <Button className="secondary danger-text" disabled={busy} onClick={onArchive}>{t('Delete customer', 'வாடிக்கையாளரை நீக்கு')}</Button>}</div>
+    {cached && <p role="status">{t('Showing saved balances. Payments will sync after reconnecting.', 'சேமித்த நிலுவைகள் காட்டப்படுகின்றன. இணையம் வந்ததும் கட்டணங்கள் ஒத்திசைக்கப்படும்.')}</p>}
+    {!cached && pendingPayments.filter((payment) => payment.customer === customer.id && payment.rejected).map((payment) =>
+      <div key={payment.bill} className="ledger-heading">
+        <p>{t('Sync rejected', 'ஒத்திசைவு நிராகரிக்கப்பட்டது')} · {money(payment.amount)}. {t('Check the recorded balance and receipt history.', 'பதிவு செய்த நிலுவையையும் ரசீது வரலாற்றையும் சரிபார்க்கவும்.')}</p>
+        <Button className="secondary" onClick={() => {
+          if (window.confirm(t('Remove the rejected device entry after checking the ledger?', 'கணக்கைச் சரிபார்த்த பிறகு நிராகரிக்கப்பட்ட பதிவை நீக்கவா?'))) {
+            acknowledgeRejectedPayment(ownerId, payment.bill)
+          }
+        }}>{t('Clear rejected entry', 'நிராகரிக்கப்பட்ட பதிவை நீக்கு')}</Button>
+      </div>)}
     {!loaded && <p role="status">{t('Loading ledger…', 'கணக்கேடு ஏற்றப்படுகிறது…')}</p>}
     {loadError && <p role="alert">{loadError} <Button onClick={() => setRevision((value) => value + 1)}>{t('Retry', 'மீண்டும் முயலவும்')}</Button></p>}
     <ErrorToast message={actionError} dismiss={() => setActionError('')} t={t} />
@@ -381,26 +404,27 @@ function CustomerLedger({ customer, refresh, onEdit, onArchive, t, workspace }: 
             {dueOnly ? t('Show all months', 'அனைத்து மாதங்களையும் காட்டு') : t('Show outstanding only', 'நிலுவை மட்டும் காட்டு')}
           </Button>
         </div>
-        {dueOnly && !visibleBills.some((bill) => bill.outstanding_paise > 0) &&
-          <p>{t('No outstanding bills for this year.', 'இந்த ஆண்டில் நிலுவை பில்கள் இல்லை.')}</p>}
-        <ul className="billing-months">{Array.from({ length: 12 }, (_, index) => {
-          const date = year + '-' + String(index + 1).padStart(2, '0') + '-01'
+        {dueOnly && !outstanding.length && <p>{t('No outstanding bills.', 'நிலுவை பில்கள் இல்லை.')}</p>}
+        <ul className="billing-months">{(dueOnly ? outstanding.map((bill) => bill.billing_month) : Array.from({ length: 12 }, (_, index) =>
+          year + '-' + String(index + 1).padStart(2, '0') + '-01')).map((date) => {
           const bill = visibleBills.find((item) => item.billing_month === date)
-          if (dueOnly && (!bill || bill.outstanding_paise === 0)) return null
+          const queued = pendingPayments.find((item) => item.bill === bill?.id)
           return <li key={date} data-bill-status={bill?.status}>
-            {bill ? <button type="button" className="bill-tile" disabled={busy}
+            {bill ? <button type="button" className="bill-tile" disabled={busy || Boolean(queued)}
               aria-expanded={bill.outstanding_paise === 0 ? openBill === bill.id : undefined}
               onClick={() => bill.outstanding_paise > 0 ? void payMonth(bill) : setOpenBill(openBill === bill.id ? undefined : bill.id)}>
               <strong>{monthLabel(date)}</strong><span>{statuses[bill.status]}</span>
               <span>{money(bill.outstanding_paise)} {t('due', 'நிலுவை')} / {money(bill.total_paise)}</span>
-              {bill.outstanding_paise > 0 && <span>{quickPayPending === bill.id ? t('Recording…', 'பதிவு செய்கிறது…') : t('Mark paid', 'செலுத்தியதாகப் பதிவு செய்')}</span>}
+              {bill.outstanding_paise > 0 && <span>{queued?.rejected ? t('Needs review', 'சரிபார்க்கவும்')
+                : queued ? t('Waiting to sync', 'ஒத்திசைவுக்காக காத்திருக்கிறது')
+                : quickPayPending === bill.id ? t('Recording…', 'பதிவு செய்கிறது…') : t('Mark paid', 'செலுத்தியதாகப் பதிவு செய்')}</span>}
             </button> : <><strong>{monthLabel(date)}</strong><span>{t('Unbilled', 'பில் இல்லை')}</span></>}
             {bill && bill.outstanding_paise === 0 && openBill === bill.id &&
               <p>{t('Paid in full', 'முழுமையாகச் செலுத்தப்பட்டது')} · {money(bill.total_paise)}</p>}
           </li>
         })}</ul>
       </section>
-      <details className="ledger-panel">
+      {!cached && <details className="ledger-panel">
         <summary>{t('Create a bill manually', 'பில்லை கைமுறையாக உருவாக்கு')}</summary>
       <form className="form-stack" onSubmit={(event) => submit(event, async (fields) => {
         const month = String(fields.get('month'))
@@ -416,11 +440,11 @@ function CustomerLedger({ customer, refresh, onEdit, onArchive, t, workspace }: 
         <label>{t('Amount (₹)', 'தொகை (₹)')}<Input name="amount" inputMode="decimal" defaultValue={customer.monthly_fee_paise ? customer.monthly_fee_paise / 100 : ''} required /></label>
         <Button type="submit" disabled={busy}>{t('Create bill', 'பில் உருவாக்கு')}</Button>
       </form>
-      </details>
-      {outstanding.length > 0 && <details className="ledger-panel">
+      </details>}
+      {!cached && availableForAllocation.length > 0 && <details className="ledger-panel">
         <summary>{t('Partial or multi-month payment', 'பகுதி அல்லது பல மாதக் கட்டணம்')}</summary>
       <form className="form-stack" onSubmit={(event) => submit(event, async (fields) => {
-        const entries = outstanding.flatMap((bill) => {
+        const entries = availableForAllocation.flatMap((bill) => {
           const value = String(fields.get(bill.id) || '')
           return value ? [[bill.id, paise(value)] as const] : []
         })
@@ -433,7 +457,7 @@ function CustomerLedger({ customer, refresh, onEdit, onArchive, t, workspace }: 
         setReceipt(data as string)
       })}>
         <p>{t('Enter the amount received for each bill being paid.', 'செலுத்தப்படும் ஒவ்வொரு பில்லுக்கும் பெற்ற தொகையை உள்ளிடவும்.')}</p>
-        {outstanding.map((bill) => <label key={bill.id}>{monthLabel(bill.billing_month)} · {money(bill.outstanding_paise)} {t('due', 'நிலுவை')}
+        {availableForAllocation.map((bill) => <label key={bill.id}>{monthLabel(bill.billing_month)} · {money(bill.outstanding_paise)} {t('due', 'நிலுவை')}
           <Input name={bill.id} type="number" min="0.01" max={bill.outstanding_paise / 100} step="0.01" inputMode="decimal" />
         </label>)}
         <MethodField initial={customer.preferred_method} t={t} />
